@@ -138,6 +138,19 @@ a {
     padding: clamp(1.4rem, 5vw, 2rem);
 }
 
+.marca-midas {
+    display: block;
+    flex-shrink: 0;
+    width: auto;
+    height: 2rem;
+}
+
+@media (max-width: 480px) {
+    .marca-midas {
+        height: 1.2rem;
+    }
+}
+
 .auth-brand {
     margin-bottom: 1.55rem;
     text-align: center;
@@ -145,7 +158,7 @@ a {
 
 .auth-logo {
     display: block;
-    width: min(10.5rem, 58vw);
+    width: min(13rem, 62vw);
     height: auto;
     margin: 0 auto .8rem;
     filter: drop-shadow(0 .55rem 1.2rem rgba(217, 160, 45, .16));

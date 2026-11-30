@@ -10,7 +10,7 @@
     <title>MIDAS · Panel de administración</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=20261029-midas-gold">
+    <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=20261130-logo">
     <link href="../css/buttons.css" rel="stylesheet">
     <style>
         :root,
@@ -184,7 +184,7 @@
         @keyframes admin-progreso { from { transform: translateX(-120%); } to { transform: translateX(250%); } }
         @media (prefers-reduced-motion: reduce) { .transicion-admin, .transicion-admin-contenido, .transicion-admin-logo, .transicion-admin-progreso::after { animation: none; transition-duration: .15s; } }
     </style>
-    <link href="../css/app.css?v=20261029-transicion-suave" rel="stylesheet">
+    <link href="../css/app.css?v=20261130-logo" rel="stylesheet">
     <script>
         if (sessionStorage.getItem("midas.transicionAdmin") === "1") {
             document.documentElement.classList.add("transicion-admin-entrada");
@@ -195,7 +195,7 @@
 <body class="bg-black">
     <div class="transicion-admin" role="status" aria-live="polite">
         <div class="transicion-admin-contenido">
-            <img class="transicion-admin-logo" src="../assets/midas-emblema.svg" alt="MIDAS, el toque de oro">
+            <img class="transicion-admin-logo" src="../assets/midas-emblema.svg?v=20261130-logo" alt="MIDAS, el toque de oro">
             <div id="transicionAdminTitulo" class="transicion-admin-titulo">Entrando al panel de administración</div>
             <div id="transicionAdminMensaje" class="transicion-admin-mensaje">Cargando tus herramientas</div>
             <div class="transicion-admin-progreso" aria-hidden="true"></div>
@@ -206,7 +206,7 @@
             <div class="col-12 d-flex justify-content-between align-items-center bg-body px-3 px-lg-4 py-3 border-bottom border-secondary-subtle">
                 <div class="d-flex align-items-center gap-3">
                     <div class="d-flex align-items-center gap-2 fw-bold text-info fs-5 text-decoration-none" aria-label="MIDAS">
-                        <img src="../assets/logo.svg" alt="" width="30" height="30"><span class="text-warning">MIDAS</span>
+                        <img class="marca-midas" src="../assets/midas-horizontal.svg?v=20261130-logo" alt="MIDAS" width="159" height="32">
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">

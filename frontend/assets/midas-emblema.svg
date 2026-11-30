@@ -1,115 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 820" role="img" aria-labelledby="title desc">
-  <title id="title">MIDAS</title>
-  <desc id="desc">Corona de oro y laureles de MIDAS, el toque de oro</desc>
-  <defs>
-    <linearGradient id="oro" x1="0" y1="0" x2=".8" y2="1">
-      <stop stop-color="#fff5c3"/>
-      <stop offset=".2" stop-color="#ffdc69"/>
-      <stop offset=".48" stop-color="#f2ae19"/>
-      <stop offset=".72" stop-color="#c77b08"/>
-      <stop offset="1" stop-color="#70400a"/>
-    </linearGradient>
-    <linearGradient id="faceta" x1="0" y1="0" x2="1" y2=".2">
-      <stop stop-color="#fff4b6"/>
-      <stop offset=".52" stop-color="#f6c347"/>
-      <stop offset="1" stop-color="#aa6506"/>
-    </linearGradient>
-    <linearGradient id="letras" x1="0" y1="0" x2="0" y2="1">
-      <stop stop-color="#fff7d1"/>
-      <stop offset=".28" stop-color="#ffd765"/>
-      <stop offset=".58" stop-color="#e6a51a"/>
-      <stop offset=".82" stop-color="#a9680b"/>
-      <stop offset="1" stop-color="#ffe18a"/>
-    </linearGradient>
-    <radialGradient id="gemaRoja" cx=".35" cy=".25">
-      <stop stop-color="#ff9a79"/>
-      <stop offset=".45" stop-color="#e42c36"/>
-      <stop offset="1" stop-color="#850e22"/>
-    </radialGradient>
-    <radialGradient id="gemaAzul" cx=".35" cy=".25">
-      <stop stop-color="#9beaff"/>
-      <stop offset=".45" stop-color="#1689e5"/>
-      <stop offset="1" stop-color="#064078"/>
-    </radialGradient>
-    <radialGradient id="gemaVerde" cx=".35" cy=".25">
-      <stop stop-color="#a5ffd0"/>
-      <stop offset=".45" stop-color="#16b77c"/>
-      <stop offset="1" stop-color="#086446"/>
-    </radialGradient>
-    <path id="hoja" d="M0 0C-22-5-32-18-33-37-12-31-1-18 0 0Z"/>
-  </defs>
-
-  <g fill="none" stroke="#b8770c" stroke-width="5" stroke-linecap="round">
-    <path d="M350 416C268 399 188 326 166 232 147 153 176 91 230 51"/>
-    <path d="M350 416c82-17 162-90 184-184 19-79-10-141-64-181"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 500" role="img" aria-label="MIDAS, el toque de oro">
+  <defs><linearGradient id="oro" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="80"><stop stop-color="#fff0b8"/><stop offset=".5" stop-color="#f6c347"/><stop offset="1" stop-color="#cf8a14"/></linearGradient></defs>
+  <g id="rama"><path d="M203.1 310.9A152 152 0 0 1 166.4 50.2" fill="none" stroke="#c98410" stroke-width="3" stroke-linecap="round"/><g transform="translate(184.0 301.6) rotate(238.0) scale(1.00 -1.00)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(184.0 301.6) rotate(176.0) scale(0.80 0.80)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 277.5) rotate(253.0) scale(0.96 -0.96)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 277.5) rotate(191.0) scale(0.77 0.77)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 246.0) rotate(268.0) scale(0.93 -0.93)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 246.0) rotate(206.0) scale(0.74 0.74)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 209.3) rotate(283.0) scale(0.90 -0.90)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 209.3) rotate(221.0) scale(0.72 0.72)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(108.0 170.0) rotate(298.0) scale(0.86 -0.86)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(108.0 170.0) rotate(236.0) scale(0.69 0.69)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 130.7) rotate(313.0) scale(0.82 -0.82)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 130.7) rotate(251.0) scale(0.66 0.66)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 94.0) rotate(328.0) scale(0.79 -0.79)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 94.0) rotate(266.0) scale(0.63 0.63)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 62.5) rotate(343.0) scale(0.76 -0.76)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 62.5) rotate(281.0) scale(0.60 0.60)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><path transform="translate(166.4 50.2) rotate(322) scale(.75)" d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffe9a3"/></g>
+  <g transform="matrix(-1 0 0 1 520 0)"><path d="M203.1 310.9A152 152 0 0 1 166.4 50.2" fill="none" stroke="#c98410" stroke-width="3" stroke-linecap="round"/><g transform="translate(184.0 301.6) rotate(238.0) scale(1.00 -1.00)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(184.0 301.6) rotate(176.0) scale(0.80 0.80)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 277.5) rotate(253.0) scale(0.96 -0.96)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 277.5) rotate(191.0) scale(0.77 0.77)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 246.0) rotate(268.0) scale(0.93 -0.93)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 246.0) rotate(206.0) scale(0.74 0.74)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 209.3) rotate(283.0) scale(0.90 -0.90)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 209.3) rotate(221.0) scale(0.72 0.72)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(108.0 170.0) rotate(298.0) scale(0.86 -0.86)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(108.0 170.0) rotate(236.0) scale(0.69 0.69)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 130.7) rotate(313.0) scale(0.82 -0.82)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(113.2 130.7) rotate(251.0) scale(0.66 0.66)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 94.0) rotate(328.0) scale(0.79 -0.79)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(128.4 94.0) rotate(266.0) scale(0.63 0.63)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 62.5) rotate(343.0) scale(0.76 -0.76)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#f2bd46"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><g transform="translate(152.5 62.5) rotate(281.0) scale(0.60 0.60)"><path d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffdf87"/><path d="M2-.5 32-3.5" stroke="#8f5a0a" stroke-width="1.2" opacity=".55"/></g><path transform="translate(166.4 50.2) rotate(322) scale(.75)" d="M0 0C6-13 24-16 40-4 26 8 9 9 0 0Z" fill="#ffe9a3"/></g>
+  <path d="M260 310 270 324 260 338 250 324Z" fill="#00d9e8"/>
+  <g transform="translate(158 72) scale(1.594)"><g>
+  <polygon points="12,30 39,58 24,86" fill="#ffe9a3" stroke="#ffe9a3" stroke-width=".8" stroke-linejoin="round"/>
+  <polygon points="39,58 44,86 24,86" fill="#e9ab2b" stroke="#e9ab2b" stroke-width=".8" stroke-linejoin="round"/>
+  <polygon points="39,58 64,18 64,86 44,86" fill="#ffd768" stroke="#ffd768" stroke-width=".8" stroke-linejoin="round"/>
+  <polygon points="116,30 89,58 104,86" fill="#c98410" stroke="#c98410" stroke-width=".8" stroke-linejoin="round"/>
+  <polygon points="89,58 84,86 104,86" fill="#9c5f08" stroke="#9c5f08" stroke-width=".8" stroke-linejoin="round"/>
+  <polygon points="89,58 64,18 64,86 84,86" fill="#dd9a1b" stroke="#dd9a1b" stroke-width=".8" stroke-linejoin="round"/>
+  <circle cx="12" cy="25" r="8" fill="#ffd768"/><circle cx="64" cy="11" r="9.5" fill="#ffe08a"/><circle cx="116" cy="25" r="8" fill="#dd9a1b"/>
+  <path d="M27 92H64V108H30Q27 108 27 105Z" fill="#ffd768"/><path d="M101 92H64V108H98Q101 108 101 105Z" fill="#dd9a1b"/>
+  <path d="M64 47 74 62 64 77 54 62Z" fill="#063b4b"/><path d="M64 51 71 62 64 62Z" fill="#48e1ef"/><path d="M64 51 57 62 64 62Z" fill="#b5f7fd"/><path d="M64 73 71 62 64 62Z" fill="#0093a8"/><path d="M64 73 57 62 64 62Z" fill="#00d9e8"/>
+  </g></g>
+  <g transform="translate(49 354) scale(1.1)"><g fill="url(#oro)" fill-rule="evenodd">
+    <path d="M0 80V0H14L46 44 78 0H92V80H77V26L46 68 15 26V80Z"/>
+    <path d="M110 0H125V80H110Z"/>
+    <path d="M143 0H175A40 40 0 0 1 175 80H143ZM158 14V66H175A26 26 0 0 0 175 14Z"/>
+    <path d="M261 0H277L313 80H296L269 19 242 80H225Z"/>
+    <path d="M379 7.5H346A16.25 16.25 0 0 0 346 40H360A16.25 16.25 0 0 1 360 72.5H326" fill="none" stroke="url(#oro)" stroke-width="15"/>
   </g>
-  <g fill="url(#oro)" stroke="#88530a" stroke-width="2">
-    <use href="#hoja" transform="translate(185 330) rotate(-75)"/>
-    <use href="#hoja" transform="translate(166 295) rotate(-68)"/>
-    <use href="#hoja" transform="translate(153 256) rotate(-60)"/>
-    <use href="#hoja" transform="translate(151 216) rotate(-48)"/>
-    <use href="#hoja" transform="translate(160 178) rotate(-34)"/>
-    <use href="#hoja" transform="translate(177 143) rotate(-20)"/>
-    <use href="#hoja" transform="translate(202 111) rotate(-5)"/>
-    <use href="#hoja" transform="translate(232 83) rotate(10)"/>
-    <use href="#hoja" transform="translate(267 62) rotate(25)"/>
-    <use href="#hoja" transform="translate(565 330) rotate(-105)"/>
-    <use href="#hoja" transform="translate(584 295) rotate(-112)"/>
-    <use href="#hoja" transform="translate(597 256) rotate(-120)"/>
-    <use href="#hoja" transform="translate(599 216) rotate(-132)"/>
-    <use href="#hoja" transform="translate(590 178) rotate(-146)"/>
-    <use href="#hoja" transform="translate(573 143) rotate(-160)"/>
-    <use href="#hoja" transform="translate(548 111) rotate(-175)"/>
-    <use href="#hoja" transform="translate(518 83) rotate(-190)"/>
-    <use href="#hoja" transform="translate(483 62) rotate(-205)"/>
-  </g>
-
-  <g stroke-linejoin="round">
-    <path d="m205 230 62 70 83-174 83 174 62-70 9 193H196z"
-      fill="url(#faceta)" stroke="#7e4c08" stroke-width="7"/>
-    <path d="m205 230 62 70 83-174-28 297h-98zm145-104 83 174 62-70-38 193h-88z"
-      fill="#fff2b0" opacity=".32"/>
-    <rect x="196" y="407" width="308" height="46" rx="12" fill="url(#oro)" stroke="#70400a" stroke-width="7"/>
-    <path d="M213 417h274" stroke="#fff1a7" stroke-width="5" opacity=".85"/>
-    <g fill="url(#oro)" stroke="#754606" stroke-width="5">
-      <circle cx="205" cy="219" r="20"/>
-      <circle cx="350" cy="111" r="22"/>
-      <circle cx="495" cy="219" r="20"/>
-      <circle cx="267" cy="186" r="13"/>
-      <circle cx="433" cy="186" r="13"/>
-    </g>
-    <g stroke="#70400a" stroke-width="4">
-      <circle cx="245" cy="430" r="11" fill="url(#gemaVerde)"/>
-      <path d="m291 414 18 16-18 16-18-16z" fill="url(#gemaAzul)"/>
-      <circle cx="350" cy="430" r="19" fill="url(#gemaRoja)"/>
-      <path d="m409 414 18 16-18 16-18-16z" fill="url(#gemaAzul)"/>
-      <circle cx="455" cy="430" r="11" fill="url(#gemaVerde)"/>
-    </g>
-    <circle cx="350" cy="261" r="17" fill="url(#gemaRoja)" stroke="#7a1925" stroke-width="4"/>
-    <circle cx="267" cy="238" r="11" fill="url(#gemaAzul)" stroke="#164e80" stroke-width="3"/>
-    <circle cx="433" cy="238" r="11" fill="url(#gemaAzul)" stroke="#164e80" stroke-width="3"/>
-    <circle cx="225" cy="304" r="9" fill="url(#gemaVerde)" stroke="#176344" stroke-width="3"/>
-    <circle cx="475" cy="304" r="9" fill="url(#gemaVerde)" stroke="#176344" stroke-width="3"/>
-  </g>
-
-  <g fill="#ffe79b">
-    <path d="m350 28 7 19 19 7-19 7-7 19-7-19-19-7 19-7z"/>
-    <path d="m103 124 4 11 11 4-11 4-4 11-4-11-11-4 11-4z"/>
-    <path d="m597 124 4 11 11 4-11 4-4 11-4-11-11-4 11-4z"/>
-    <path d="m137 389 3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
-    <path d="m563 389 3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
-  </g>
-
-  <text x="350" y="630" text-anchor="middle" fill="url(#letras)" stroke="#5d3508"
-    stroke-width="8" paint-order="stroke fill"
-    font-family="Georgia, 'Times New Roman', serif" font-size="142" font-weight="700" letter-spacing="9">MIDAS</text>
-  <g fill="url(#oro)" stroke="#8a5205" stroke-width="2">
-    <circle cx="94" cy="674" r="6"/>
-    <circle cx="606" cy="674" r="6"/>
-    <path d="m350 660 14 14-14 14-14-14z" fill="url(#gemaRoja)"/>
-  </g>
-  <path d="M108 674h217m50 0h217" stroke="url(#oro)" stroke-width="5" stroke-linecap="round"/>
-  <text x="350" y="748" text-anchor="middle" fill="#f3c64b"
-    font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="12">EL TOQUE DE ORO</text>
-  <path d="m350 775 5 13 13 5-13 5-5 13-5-13-13-5 13-5z" fill="#f6ca56"/>
+  <path d="M269 47 278 60 269 73 260 60Z" fill="#00d9e8"/></g>
+  <g transform="translate(89.0 468)" fill="none" stroke="#f3cf73" stroke-width="2.8" stroke-linejoin="round"><path transform="translate(0 0)" d="M12 0H0V20H12M0 10H10"/><path transform="translate(22 0)" d="M0 0V20H11"/><path transform="translate(58 0)" d="M0 0H15M7.5 0V20"/><path transform="translate(83 0)" d="M10 0A10 10 0 1 1 9.99 0Z"/><path transform="translate(113 0)" d="M10 0A10 10 0 1 1 9.99 0ZM12 13 20 21"/><path transform="translate(143 0)" d="M0 0V12A8 8 0 0 0 16 12V0"/><path transform="translate(169 0)" d="M12 0H0V20H12M0 10H10"/><path transform="translate(206 0)" d="M0 0H6A10 10 0 0 1 6 20H0Z"/><path transform="translate(232 0)" d="M12 0H0V20H12M0 10H10"/><path transform="translate(269 0)" d="M10 0A10 10 0 1 1 9.99 0Z"/><path transform="translate(299 0)" d="M0 20V0H7A5.5 5.5 0 0 1 7 11H0M7 11 13 20"/><path transform="translate(322 0)" d="M10 0A10 10 0 1 1 9.99 0Z"/></g>
 </svg>
