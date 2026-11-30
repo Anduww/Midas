@@ -285,7 +285,7 @@ El gateway es el puente entre Power BI Service y una fuente de datos local; no e
 
 ### API de PRISMA
 
-MIDAS lee cada 24 horas la API de PRISMA (`/api/v1`, solo `GET`) y guarda los datos en sus tablas `prisma_*`. Está **apagada por defecto**. Para habilitarla, agrega en `backend/.env` y reinicia el backend:
+MIDAS lee por completo cada 24 horas, y antes si detecta una iniciativa nueva, la API de PRISMA (`/api/v1`, solo `GET`) y guarda los datos en sus tablas `prisma_*`. Está **apagada por defecto**. Para habilitarla, agrega en `backend/.env` y reinicia el backend:
 
 ```env
 PRISMA_API_BASE_URL=https://SERVIDOR_DE_PRISMA
@@ -294,6 +294,7 @@ PRISMA_SYNC_HABILITADA=true
 ```
 
 - La URL sirve con o sin `/api/v1` al final. Si falta la URL o el token, el error queda en los logs del sistema y MIDAS sigue funcionando.
+- Entre lecturas, cada 10 minutos MIDAS consulta solo el inventario (`/iniciativas`). Si aparece una iniciativa nueva, o una que reingresó, hace enseguida la lectura completa, y las 24 horas se cuentan desde ella. Si no hay ninguna, no escribe nada. Las salidas y los demás cambios se recogen en la lectura completa.
 - La última ejecución queda en `prisma_sincronizacion` y en los logs del sistema. Tras un error se reintenta a la hora.
 - Las ejecuciones se leen por días cerrados (hora de Santiago). Cada par código y día se guarda una sola vez (`prisma_ejecucion_lote`), porque PRISMA no entrega un identificador por ejecución.
 - Nada se borra: una iniciativa que deja de verse se marca en `fuera_de_alcance_en`.

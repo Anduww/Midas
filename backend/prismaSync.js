@@ -404,7 +404,36 @@ function crearSincronizacionPrisma({
         return { resumen, errores };
     }
 
-    // Corre si toca (24 h desde el inicio del último éxito; 1 h tras un fallo). Devuelve null si no le tocaba.
+    // Revisión ligera entre lecturas completas: compara el inventario con lo guardado, sin escribir nada.
+    // Es nueva la que MIDAS no conoce, la que había salido o la que reingresó (otra fecha_entrada). No mira salidas.
+    // La comparación se hace en PostgreSQL para no perder los microsegundos de fecha_entrada.
+    let ultimoFalloDeteccion = null; // para no repetir el mismo aviso cada 10 minutos
+    async function detectarNuevas() {
+        try {
+            const filas = [...(await leerInventario(crearCliente())).values()];
+            const nuevas = await pool.query(
+                `SELECT n.codigo FROM unnest($1::text[], $2::timestamptz[]) AS n (codigo, entrada)
+                 LEFT JOIN public.prisma_iniciativa i ON i.codigo = n.codigo AND i.fuera_de_alcance_en IS NULL
+                 WHERE i.codigo IS NULL OR i.fecha_entrada IS DISTINCT FROM n.entrada ORDER BY n.codigo`,
+                [filas.map(f => f.codigo), filas.map(f => f.fecha_entrada ?? null)]);
+            ultimoFalloDeteccion = null;
+            return nuevas.rows.map(r => r.codigo);
+        } catch (error) {
+            // No cuenta como lectura fallida: no retrasa la lectura de las 24 h y se vuelve a intentar en la próxima revisión
+            const d = describir(error);
+            if (ultimoFalloDeteccion !== d.codigo) {
+                ultimoFalloDeteccion = d.codigo;
+                await registrarLog({
+                    nivel: "error", origen: "prisma", accion: "detectar",
+                    mensaje: "No se pudo revisar si hay iniciativas nuevas en PRISMA: " + d.codigo, detalle: d.mensaje
+                });
+            }
+            return [];
+        }
+    }
+
+    // Corre si toca (24 h desde el inicio del último éxito) o si PRISMA ya muestra una iniciativa nueva; tras un fallo
+    // espera 1 h en ambos casos. Devuelve null si no había nada que hacer.
     async function revisar({ forzar = false } = {}) {
         const candado = await pool.connect();
         let roto = null;
@@ -415,18 +444,25 @@ function crearSincronizacionPrisma({
             tomado = (await candado.query("SELECT pg_try_advisory_lock($1) AS ok", [CLAVE_BLOQUEO])).rows[0].ok;
             if (!tomado) return null;
             await prepararTablasPrisma(pool);
+            let nuevas = [];
             if (!forzar) {
                 const toca = await pool.query(
-                    `SELECT COALESCE(MAX(inicio) FILTER (WHERE estado = 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '24 hours', true)
-                        AND COALESCE(MAX(inicio) FILTER (WHERE estado <> 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '1 hour', true) AS toca
+                    `SELECT COALESCE(MAX(inicio) FILTER (WHERE estado = 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '24 hours', true) AS diaria,
+                        COALESCE(MAX(inicio) FILTER (WHERE estado <> 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '1 hour', true) AS sin_fallo_reciente
                      FROM public.prisma_sincronizacion`, [ambiente()]);
-                if (!toca.rows[0].toca) return null;
+                if (!toca.rows[0].sin_fallo_reciente) return null;
+                if (!toca.rows[0].diaria) {
+                    nuevas = await detectarNuevas();
+                    if (!nuevas.length) return null;
+                }
             }
             // Con el candado tomado, una fila "en_curso" es de un proceso que murió
             await pool.query("UPDATE public.prisma_sincronizacion SET estado = 'interrumpida', fin = NOW() WHERE estado = 'en_curso'");
             const id = (await pool.query("INSERT INTO public.prisma_sincronizacion DEFAULT VALUES RETURNING id")).rows[0].id;
 
             const { resumen, errores } = await ejecutarFases();
+            resumen.motivo = forzar ? "manual" : nuevas.length ? "iniciativa_nueva" : "diaria";
+            if (nuevas.length) resumen.detectadas = nuevas;
             const estado = errores.length ? "error" : "exito";
             const mensaje = errores.map(e => e.fase + ": " + e.mensaje).join(" | ").slice(0, 500) || null;
             await pool.query(

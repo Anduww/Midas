@@ -2060,7 +2060,7 @@ app.listen(PUERTO, async () => {
         estadoBd = "SIN CONEXIÓN (" + (error.message || error.code || "error") + ")";
     }
 
-    // Lectura diaria de la API de PRISMA: apagada salvo PRISMA_SYNC_HABILITADA=true
+    // Lectura de la API de PRISMA cada 24 h, o antes si aparece una iniciativa nueva: apagada salvo PRISMA_SYNC_HABILITADA=true
     const sincronizacionActiva = crearSincronizacionPrisma({
         pool,
         idsExistentes: () => idsDeLaCopia(prismaPool),
@@ -2088,7 +2088,7 @@ app.listen(PUERTO, async () => {
     console.log(LINEA);
     fila("\u{1F512}", "Login", "http://127.0.0.1:5500/auth/login.html");
     fila("\u{1F4BE}", "Base de datos", process.env.DB_NAME + " @ " + process.env.DB_HOST + ":" + process.env.DB_PORT + " - " + estadoBd);
-    fila("\u{1F504}", "Sincronización", "cada 24 h, " + (sincronizacionActiva ? "habilitada" : "apagada"));
+    fila("\u{1F504}", "Sincronización", "cada 24 h y al detectar una iniciativa nueva (revisa cada 10 min), " + (sincronizacionActiva ? "habilitada" : "apagada"));
     fila("\u{1F50C}", "API de PRISMA", lineaApi);
     fila("\u{1F4C1}", "Copia local", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +
         (ESQUEMA_PRISMA === "prisma_demo" ? "DATOS FICTICIOS [DEMO], " : "") + lineaCopia);

@@ -236,6 +236,61 @@ test("24 horas: no corre antes, reintenta a la hora tras un fallo y no se solapa
     assert.equal([a, b].filter(Boolean).length, 1);
 });
 
+test("una iniciativa nueva se lee sin esperar 24 horas; sin novedades solo se consulta el inventario", opciones, async () => {
+    const p = escenario();
+    p.detalle = c => detalle(c);
+    p.inventario = []; // PRISMA empieza sin visibles
+    assert.equal((await p.sync.revisar()).resumen.motivo, "diaria");
+    p.llamadas = [];
+    assert.equal(await p.sync.revisar(), null);
+    assert.deepEqual(p.llamadas, ["iniciativas"]);
+
+    p.inventario = [ini(A, { fecha_entrada: "2026-11-04T14:00:00.069289+00:00" })];
+    const r = await p.sync.revisar();
+    assert.deepEqual([r.estado, r.resumen.motivo, r.resumen.detectadas], ["exito", "iniciativa_nueva", [A]]);
+    assert.equal(await contar("prisma_iniciativa", "detalle IS NOT NULL"), 1);
+    p.llamadas = [];
+    assert.equal(await p.sync.revisar(), null); // ya conocida: no se repite
+    assert.deepEqual(p.llamadas, ["iniciativas"]);
+
+    p.inventario = [...p.inventario, ini(B)];
+    assert.deepEqual((await p.sync.revisar()).resumen.detectadas, [B]);
+    p.inventario = [p.inventario[0]]; // una salida espera la lectura diaria
+    assert.equal(await p.sync.revisar(), null);
+    assert.equal(await contar("prisma_iniciativa", "fuera_de_alcance_en IS NULL"), 2);
+    await pool.query("UPDATE prisma_sincronizacion SET inicio = NOW() - INTERVAL '25 hours'");
+    assert.equal((await p.sync.revisar()).resumen.motivo, "diaria");
+    p.inventario = [p.inventario[0], ini(B)]; // vuelve la que había salido
+    assert.deepEqual((await p.sync.revisar()).resumen.detectadas, [B]);
+    p.inventario = [p.inventario[0], ini(B, { fecha_entrada: "2026-11-04T14:30:00.000000+00:00" })]; // reingreso sin salida vista
+    assert.deepEqual((await p.sync.revisar()).resumen.detectadas, [B]);
+});
+
+test("un fallo al detectar se avisa una vez, no retrasa la lectura diaria y se recupera solo", opciones, async () => {
+    const p = escenario();
+    await p.sync.revisar();
+    const logs = p.logs.length;
+    p.falla = { iniciativas: new ErrorPrisma("ERROR_RED", "x", { reintentable: true }) };
+    assert.equal(await p.sync.revisar(), null);
+    assert.equal(await p.sync.revisar(), null);
+    assert.equal(p.logs.length, logs + 1);
+    assert.equal(await contar("prisma_sincronizacion", "estado <> 'exito'"), 0);
+    p.falla = null;
+    p.inventario = [...p.inventario, ini("03-N1-WIN-CL")];
+    assert.equal((await p.sync.revisar()).resumen.motivo, "iniciativa_nueva");
+});
+
+test("si la lectura por una iniciativa nueva falla, espera 1 hora", opciones, async () => {
+    const p = escenario();
+    await p.sync.revisar();
+    p.inventario = [...p.inventario, ini("03-N1-WIN-CL")];
+    p.falla = { mediciones: new ErrorPrisma("ERROR_RED", "x", { reintentable: true }) };
+    assert.equal((await p.sync.revisar()).estado, "error");
+    p.llamadas = [];
+    assert.equal(await p.sync.revisar(), null);
+    assert.deepEqual(p.llamadas, []);
+});
+
 test("un proceso que murió queda como interrumpida", opciones, async () => {
     await pool.query("INSERT INTO prisma_sincronizacion DEFAULT VALUES");
     await escenario().correr();
