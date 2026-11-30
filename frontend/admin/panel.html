@@ -250,7 +250,7 @@
                         <ul class="nav nav-pills flex-row flex-wrap justify-content-start gap-2" role="tablist">
                     <li class="nav-item">
                         <button class="nav-link active d-inline-flex align-items-center" type="button" role="tab" aria-selected="true" data-bs-toggle="tab" data-bs-target="#panel-variables"
-                                data-titulo="Variables" data-sub="Campos de BENEFICIOS cargados automáticamente y variables personalizadas"><i class="bi bi-sliders2 me-2"></i>Variables</button>
+                                data-titulo="Variables" data-sub="Datos de la API de PRISMA cargados automáticamente y variables personalizadas"><i class="bi bi-sliders2 me-2"></i>Variables</button>
                     </li>
                     <li class="nav-item">
                         <button class="nav-link d-inline-flex align-items-center" type="button" role="tab" aria-selected="false" data-bs-toggle="tab" data-bs-target="#panel-calculos"
@@ -284,9 +284,10 @@
                 <header id="encabezadoSeccion" class="mb-4">
                     <div>
                         <h1 class="h3 fw-bold mb-0" id="tituloSeccion">Variables</h1>
-                        <p class="text-body-secondary mb-0" id="subtituloSeccion">Campos de BENEFICIOS cargados automáticamente y variables personalizadas</p>
+                        <p class="text-body-secondary mb-0" id="subtituloSeccion">Datos de la API de PRISMA cargados automáticamente y variables personalizadas</p>
                     </div>
                 </header>
+                <div id="avisoOrigenProyectos" class="alert alert-warning py-2 small" role="status" hidden></div>
 
                 <div id="contenidoAdministracion" class="tab-content">
 
@@ -459,7 +460,7 @@
                         <div class="comparacion-mensual-accion">
                             <button id="btnCargarComparacionMensual" class="btn btn-sm btn-info" type="submit">Comparar</button>
                         </div>
-                        <p class="comparacion-mensual-hint">Ejemplos: <strong>Enero 2026</strong> vs <strong>Abril 2026</strong> (mismo año) o <strong>Noviembre 2025</strong> vs <strong>Noviembre 2026</strong> (entre años). Usa periodos donde existan beneficios vigentes en PRISMA.</p>
+                        <p class="comparacion-mensual-hint">Ejemplos: <strong>Enero 2026</strong> vs <strong>Abril 2026</strong> (mismo año) o <strong>Noviembre 2025</strong> vs <strong>Noviembre 2026</strong> (entre años). Usa periodos donde existan mediciones en PRISMA.</p>
                     </form>
                     <div id="retroComparacionMensual" class="comparacion-mensual-retro" data-tipo="info" role="status" aria-live="polite"></div>
                     <div id="comparacionMensualTabla" class="comparacion-mensual-resultado table-responsive"></div>
@@ -529,10 +530,9 @@
                                     <div class="mb-3">
                                         <label for="metFuenteVariables" class="form-label small text-body-secondary mb-1">Fuente de variables</label>
                                         <select id="metFuenteVariables" class="form-select form-select-sm">
-                                            <option value="beneficios">Beneficios</option>
-                                            <option value="ejecuciones_automatizacion">Ejecuciones de automatización</option>
+                                            <option value="prisma_api">API de PRISMA</option>
                                         </select>
-                                        <div id="ayudaFuenteVariables" class="form-text">Selecciona una fuente para ver sus variables disponibles. Las variables personalizadas también están disponibles en ambas fuentes.</div>
+                                        <div id="ayudaFuenteVariables" class="form-text">Variables leídas de la API de PRISMA. Las variables personalizadas también están disponibles.</div>
                                     </div>
                                     <div class="small text-body-secondary mb-1">Variables disponibles</div>
                                     <div id="chipsVariables" class="mb-3"></div>
@@ -859,6 +859,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../js/toast.js"></script>
-    <script src="../js/admin/panel.js?v=20261124-comparacion-mensual-v13"></script>
+    <script src="../js/admin/panel.js?v=20261130-sin-respaldo"></script>
 </body>
 </html>

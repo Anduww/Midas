@@ -583,7 +583,26 @@ async function cargarVariables() {
 // Proyectos de PRISMA: llenan los filtros de métricas
 let proyectos = [];
 
+// Dice de dónde salen los proyectos. La copia local nunca se muestra como si fuera la API
+async function mostrarOrigenProyectos() {
+    const aviso = document.getElementById("avisoOrigenProyectos");
+    const respuesta = await llamar("/prisma/estado");
+    if (!aviso || !respuesta || !respuesta.ok) return;
+    const { fuente, api, copia } = await respuesta.json();
+    if (fuente === "api") {
+        aviso.hidden = api.visibles > 0;
+        aviso.textContent = api.visibles === null
+            ? "La API de PRISMA (" + (api.ambiente || "sin URL") + ") todavía no se ha leído con éxito" + (api.ultimo_error ? ": " + api.ultimo_error : "") + "."
+            : "La API de PRISMA (" + api.ambiente + ") devolvió 0 iniciativas visibles: no hay proyectos para mostrar.";
+        return;
+    }
+    aviso.hidden = false;
+    aviso.textContent = "Los proyectos de esta pantalla son de la copia local (" + (copia.implementadas ?? "sin dato") +
+        " implementadas), no datos sincronizados: la lectura de la API de PRISMA está apagada.";
+}
+
 async function cargarProyectos() {
+    mostrarOrigenProyectos();
     const respuesta = await llamar("/proyectos");
     if (!respuesta || !respuesta.ok) return;
     proyectos = await respuesta.json();
@@ -706,10 +725,7 @@ function actualizarChipsEcuacion() {
         return;
     }
 
-    const fuenteClave = selectorFuente.value === "ejecuciones_automatizacion"
-        ? "ejecuciones_automatizacion"
-        : "beneficios";
-    if (selectorFuente.value !== fuenteClave) selectorFuente.value = fuenteClave;
+    const fuenteClave = "prisma_api"; // única fuente: la API de PRISMA
 
     const catalogo = catalogosPrismaPorProyecto.get(String(proyectoModal));
     const fuente = catalogo ? (catalogo.fuentes || []).find(item => item.clave === fuenteClave) : null;
@@ -743,6 +759,20 @@ function actualizarChipsEcuacion() {
         nodos.push(aviso);
     }
 
+    // Variables que PRISMA define pero aún no trae: se ven con su motivo y se pueden insertar; el cálculo avisará qué falta
+    const sinDato = (fuente ? fuente.variables || [] : []).filter(variable =>
+        !variable.disponible && variablePrismaHabilitada(fuente.clave, variable.nombre));
+    if (sinDato.length) {
+        const separadorSinDato = document.createElement("div");
+        separadorSinDato.className = "small text-body-secondary mt-2 mb-1";
+        separadorSinDato.textContent = "Sin dato todavía en este proyecto";
+        nodos.push(separadorSinDato, ...sinDato.map(variable => {
+            const botonChip = chip(etiquetaChipVariable(variable, false), "btn-outline-secondary", () => insertarEnEcuacion(variable.nombre));
+            botonChip.title = variable.nombre + ": " + (variable.motivo || "sin dato en PRISMA");
+            return botonChip;
+        }));
+    }
+
     if (personalizadas.length) {
         const separador = document.createElement("div");
         separador.className = "small text-body-secondary " + (listaFuente.length ? "mt-2 mb-1" : "mb-1");
@@ -755,7 +785,7 @@ function actualizarChipsEcuacion() {
         }));
     }
 
-    if (!listaFuente.length && !personalizadas.length) {
+    if (!listaFuente.length && !personalizadas.length && !sinDato.length) {
         nodos.length = 0;
         nodos.push(document.createTextNode(fuente && !fuente.disponible
             ? (fuente.motivo || "La fuente no est? disponible en PRISMA y no hay variables personalizadas activas.")
@@ -1101,7 +1131,7 @@ async function abrirMetrica(m) {
     previa.hidden = true;
 
     const selectorFuente = document.getElementById("metFuenteVariables");
-    if (selectorFuente && !selectorFuente.value) selectorFuente.value = "beneficios";
+    if (selectorFuente && !selectorFuente.value) selectorFuente.value = "prisma_api";
 
     const ops = document.getElementById("chipsOperadores");
     ops.replaceChildren(...OPERADORES.map(o => chip(o, "btn-outline-secondary", () => insertarEnEcuacion(o))));
@@ -1818,7 +1848,7 @@ function dibujarComparacionMensual(datos) {
 
     if (datos.fuente_temporal === "sin_vigencias") {
         mostrarRetroComparacionMensual(
-            "BENEFICIOS no tiene fechas de vigencia: los periodos pueden mostrar la misma base. MIDAS no inventa históricos.",
+            "Los datos no tienen fechas: los periodos pueden mostrar la misma base. MIDAS no inventa históricos.",
             "warn"
         );
     } else {
@@ -1827,16 +1857,16 @@ function dibujarComparacionMensual(datos) {
             const enAnio = Number(cobertura.registros_en_anio) || 0;
             const conVigencia = Number(cobertura.registros_con_vigencia) || 0;
             const etiqueta = nombrePeriodoComparacion(periodo.mes, periodo.anio);
-            if (enAnio === 0) return etiqueta + ": sin registros en " + periodo.anio;
+            if (enAnio === 0) return etiqueta + ": sin mediciones en " + periodo.anio;
             if (conVigencia === 0) return etiqueta + ": " + enAnio + " registro(s) sin fecha (vigentes todo " + periodo.anio + ")";
-            return etiqueta + ": " + conVigencia + "/" + enAnio + " con vigencia en " + periodo.anio;
+            return etiqueta + ": " + conVigencia + "/" + enAnio + " mediciones con fecha en " + periodo.anio;
         });
         const hayAdvertencia = resultados.some(periodo => {
             const cobertura = periodo.cobertura_anio || {};
             return (Number(cobertura.registros_en_anio) || 0) === 0 || (Number(cobertura.registros_con_vigencia) || 0) === 0;
         });
         mostrarRetroComparacionMensual(
-            "Comparación calculada por vigencias de BENEFICIOS. " + detalles.join(" · ") + ".",
+            "Comparación calculada con datos de la API de PRISMA. " + detalles.join(" · ") + ".",
             hayAdvertencia ? "warn" : "ok"
         );
     }
@@ -1939,7 +1969,7 @@ function dibujarComparacionMensual(datos) {
     if (gruposIguales === datos.grupos.length) {
         const avisoIgual = document.createElement("p");
         avisoIgual.className = "comparacion-mensual-nota-pie text-warning mb-0";
-        avisoIgual.textContent = "Todos los grupos dieron el mismo total en ambos periodos. Puede pasar si los beneficios vigentes/cantidades no cambian entre esos periodos.";
+        avisoIgual.textContent = "Todos los grupos dieron el mismo total en ambos periodos. Puede pasar si las mediciones y ejecuciones no cambian entre esos periodos.";
         contenedor.append(avisoIgual);
     }
 }
@@ -2069,7 +2099,7 @@ async function cargarComparacionMensual(forzar = false) {
         if (generacion !== generacionComparacionMensual) return false;
         console.error("No se pudo cargar la comparación mensual:", error);
         mostrarRetroComparacionMensual(
-            "Ocurrió un error al calcular la comparación. Intenta de nuevo. Ejemplo: Enero 2026 vs Abril 2026 (con métricas Globales activas y beneficios vigentes en PRISMA).",
+            "Ocurrió un error al calcular la comparación. Intenta de nuevo. Ejemplo: Enero 2026 vs Abril 2026 (con métricas Globales activas y mediciones en PRISMA).",
             "error"
         );
         return false;

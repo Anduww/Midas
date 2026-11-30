@@ -96,17 +96,6 @@ function categoriaDeMetrica(metrica) {
     return categoriasResumen.find(categoria => categoria.patrones.test(texto));
 }
 
-function mostrarEjemplos() {
-    document.getElementById("avisoEjemplo").hidden = false;
-    document.getElementById("kpiAhorro").textContent = "US$ " + formatoNumero(163792);
-    document.getElementById("kpiHoras").textContent = formatoNumero(5803);
-    document.getElementById("kpiEjecuciones").textContent = formatoNumero(4187);
-    document.getElementById("kpiPlaybooks").textContent = formatoNumero(252);
-    ["notaAhorro", "notaHoras", "notaEjecuciones", "notaPlaybooks"].forEach(id => {
-        document.getElementById(id).textContent = "Dato de ejemplo";
-    });
-}
-
 function agruparMetricasGlobales(metricas) {
     const grupos = new Map();
     metricas.filter(metrica => metrica.tipo_resultado === "global").forEach(metrica => {
@@ -607,7 +596,7 @@ function pintarHorasAhorradasAcumuladas(datos) {
 }
 
 function actualizarIndicadores(metricas, proyectosPrisma, horasAcumuladas) {
-    document.getElementById("avisoEjemplo").hidden = true;
+    document.getElementById("avisoSinMetricas").hidden = metricas.length > 0;
     const totales = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
     const encontrados = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
     const metricasCapaUno = metricas.filter(metrica => Number(metrica.capa || 1) >= 1);
@@ -675,7 +664,6 @@ async function cargarResumenCompatible() {
 
     if (!activas.length) {
         actualizarIndicadores([], listaProyectos ? listaProyectos.length : null, null);
-        mostrarEjemplos();
         guardarCacheResumen({
             metricas: [],
             proyectos_prisma: listaProyectos ? listaProyectos.length : null,
@@ -770,7 +758,6 @@ function cargarCacheResumen() {
             minute: "2-digit"
         });
         actualizarEstadoResumen("Mostrando datos guardados · última actualización " + hora);
-        if (!cache.datos.metricas.length) mostrarEjemplos();
         return true;
     } catch (error) {
         console.warn("No se pudo leer la copia temporal del resumen:", error);
@@ -793,6 +780,16 @@ async function cargarHorasAhorradasAcumuladas() {
             return;
         }
         if (!respuesta.ok) {
+            if (respuesta.status === 404) {
+                const respaldo = await fetch(API_INICIO + "/dashboard/resumen", {
+                    headers: { Authorization: "Bearer " + tokenInicio }
+                });
+                if (respaldo.ok) {
+                    const datosRespaldo = await respaldo.json();
+                    pintarHorasAhorradasAcumuladas(datosRespaldo.horas_ahorradas_acumuladas || null);
+                    return;
+                }
+            }
             pintarHorasAhorradasAcumuladas({ disponible: false, motivo: "No se pudieron cargar las horas ahorradas." });
             return;
         }
@@ -849,22 +846,25 @@ async function cargarResumen() {
         }
 
         const datos = await respuesta.json();
-        actualizarIndicadores(datos.metricas, datos.proyectos_prisma, undefined);
+        const horasAcumuladasRespuesta = datos.horas_ahorradas_acumuladas || null;
+        actualizarIndicadores(datos.metricas, datos.proyectos_prisma, horasAcumuladasRespuesta || undefined);
         guardarCacheResumen({
             metricas: datos.metricas,
             proyectos_prisma: datos.proyectos_prisma,
-            horas_ahorradas_acumuladas: datos.horas_ahorradas_acumuladas || null
+            horas_ahorradas_acumuladas: horasAcumuladasRespuesta
         });
-        cargarHorasAhorradasAcumuladas();
+        if (!horasAcumuladasRespuesta) {
+            cargarHorasAhorradasAcumuladas().catch(error => {
+                console.error("No se pudo iniciar la carga de horas ahorradas:", error);
+                pintarHorasAhorradasAcumuladas({ disponible: false, motivo: "No se pudieron cargar las horas ahorradas." });
+            });
+        }
         actualizarEstadoResumen("Actualizado " + new Date().toLocaleTimeString("es-CO", {
             hour: "2-digit",
             minute: "2-digit"
         }) + " · actualización cada 15 min");
 
-        if (!datos.metricas.length) {
-            mostrarEjemplos();
-            return;
-        }
+        if (!datos.metricas.length) return;
 
     } catch (error) {
         console.error("No se pudo cargar el resumen:", error);
