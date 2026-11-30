@@ -6,6 +6,11 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
+const { crearSincronizacionPrisma, prepararTablasPrisma } = require("./prismaSync");
+const { consultarFuenteApiPrisma, fuenteNoDisponible } = require("./prismaVariables");
+const { ErrorEcuacion, ErrorSinDato, construirContexto, evaluar } = require("./ecuaciones");
+const { prepararTablero, leerDato, guardarDato, listarDatos, anularDato, calcularTablero } = require("./tableroRegional");
+const { crearProyectosPrisma, idsDeLaCopia, horasMensuales, coberturaAnual } = require("./prismaProyectos");
 
 // ---------- CONFIGURACIÓN OBLIGATORIA ----------
 // Si falta algo en el .env, el servidor avisa y no arranca
@@ -242,6 +247,7 @@ const pool = new Pool({
 
 // Conexión a PRISMA (solo lectura). Si en el .env no hay PRISMA_DB_*, se usa la copia
 // que está dentro de esta misma base (esquema "prisma"). Si hay, se lee la base real de PRISMA.
+const ESQUEMA_PRISMA = process.env.PRISMA_DB_SCHEMA || "prisma";
 const prismaPool = new Pool({
     user: process.env.PRISMA_DB_USER || process.env.DB_USER,
     host: process.env.PRISMA_DB_HOST || process.env.DB_HOST,
@@ -249,328 +255,32 @@ const prismaPool = new Pool({
     password: process.env.PRISMA_DB_PASSWORD || process.env.DB_PASSWORD,
     port: process.env.PRISMA_DB_PORT || process.env.DB_PORT,
     // Esquema donde están las tablas de PRISMA: "prisma" en la copia, "public" en la base real
-    options: "-c search_path=" + (process.env.PRISMA_DB_SCHEMA || "prisma") + " -c default_transaction_read_only=on"
+    options: "-c search_path=" + ESQUEMA_PRISMA + " -c default_transaction_read_only=on"
 });
 const PRISMA_REAL = Boolean(process.env.PRISMA_DB_NAME);
 
-const FUENTES_VARIABLES_PRISMA = [
-    {
-        clave: "beneficios",
-        nombre: "Beneficios",
-        descripcion: "Valores agregados de la tabla BENEFICIOS asociados a la iniciativa del proyecto.",
-        tablaCandidata: "beneficios",
-        enlacesProyecto: ["iniciativa_id"],
-        soportaPeriodo: true,
-        variables: [
-            { nombre: "costo_ahorrado_esperado", etiqueta: "Costo ahorrado esperado", agregacion: "SUM" },
-            { nombre: "hh_esperado", etiqueta: "Horas hombre esperadas", agregacion: "SUM" },
-            { nombre: "multa_esperada", etiqueta: "Multa esperada", agregacion: "SUM" },
-            { nombre: "costo_ahorrado_obtenido", etiqueta: "Costo ahorrado obtenido", agregacion: "SUM" },
-            { nombre: "hh_obtenido", etiqueta: "Horas hombre obtenidas", agregacion: "SUM" },
-            { nombre: "multa_obtenida", etiqueta: "Multa obtenida", agregacion: "SUM" },
-            { nombre: "pct_n1_obtenido", etiqueta: "Porcentaje N1 obtenido", agregacion: "AVG" },
-            { nombre: "pct_n2_obtenido", etiqueta: "Porcentaje N2 obtenido", agregacion: "AVG" },
-            { nombre: "pct_n3_obtenido", etiqueta: "Porcentaje N3 obtenido", agregacion: "AVG" }
-        ]
-    },
-    {
-        clave: "ejecuciones_automatizacion",
-        nombre: "Ejecuciones de automatización",
-        descripcion: "Indicadores agregados de las ejecuciones registradas para la iniciativa del proyecto.",
-        tablasCandidatas: ["ejecuciones_automatizacion", "ejecucion_automatizacion", "ejecuciones_automatizaciones", "automatizacion_ejecuciones"],
-        enlacesProyecto: ["iniciativa_id", "proyecto_id", "id_iniciativa", "iob_id", "id_proyecto"],
-        soportaPeriodo: false,
-        variables: [
-            { nombre: "ejecuciones_total", etiqueta: "Total de ejecuciones", expresion: "COUNT(*)", requiereColumnas: [] },
-            { nombre: "ejecuciones_con_id_externo", etiqueta: "Ejecuciones con ID externo", expresion: 'COUNT(*) FILTER (WHERE "external_execution_id" IS NOT NULL)', requiereColumnas: ["external_execution_id"] },
-            { nombre: "ejecuciones_ids_externos_unicos", etiqueta: "IDs externos únicos", expresion: 'COUNT(DISTINCT "external_execution_id")', requiereColumnas: ["external_execution_id"] },
-            { nombre: "ejecuciones_con_estado_recoleccion", etiqueta: "Ejecuciones con estado de recolección", expresion: 'COUNT(*) FILTER (WHERE "estado_recoleccion" IS NOT NULL)', requiereColumnas: ["estado_recoleccion"] },
-            { nombre: "ejecuciones_estados_recoleccion_unicos", etiqueta: "Estados de recolección únicos", expresion: 'COUNT(DISTINCT "estado_recoleccion")', requiereColumnas: ["estado_recoleccion"] },
-            { nombre: "ejecuciones_con_fecha_inicio", etiqueta: "Ejecuciones con fecha de inicio", expresion: 'COUNT(*) FILTER (WHERE "fecha_inicio" IS NOT NULL)', requiereColumnas: ["fecha_inicio"] },
-            { nombre: "ejecuciones_finalizadas", etiqueta: "Ejecuciones finalizadas", expresion: 'COUNT(*) FILTER (WHERE "fecha_fin" IS NOT NULL)', requiereColumnas: ["fecha_fin"] },
-            { nombre: "ejecuciones_duracion_total_seg", etiqueta: "Duración total (segundos)", agregacion: "SUM", columna: "duracion_segundos" },
-            { nombre: "ejecuciones_duracion_promedio_seg", etiqueta: "Duración promedio (segundos)", agregacion: "AVG", columna: "duracion_segundos" },
-            { nombre: "ejecuciones_duracion_max_seg", etiqueta: "Duración máxima (segundos)", agregacion: "MAX", columna: "duracion_segundos" },
-            { nombre: "ejecuciones_con_usuario", etiqueta: "Ejecuciones con usuario", expresion: 'COUNT(*) FILTER (WHERE "usuario_ejecucion" IS NOT NULL)', requiereColumnas: ["usuario_ejecucion"] },
-            { nombre: "ejecuciones_usuarios_unicos", etiqueta: "Usuarios de ejecución únicos", expresion: 'COUNT(DISTINCT "usuario_ejecucion")', requiereColumnas: ["usuario_ejecucion"] },
-            { nombre: "ejecuciones_con_tipo_caso", etiqueta: "Ejecuciones con tipo de caso", expresion: 'COUNT(*) FILTER (WHERE "tipo_caso_id" IS NOT NULL)', requiereColumnas: ["tipo_caso_id"] },
-            { nombre: "ejecuciones_tipos_caso_unicos", etiqueta: "Tipos de caso únicos", expresion: 'COUNT(DISTINCT "tipo_caso_id")', requiereColumnas: ["tipo_caso_id"] }
-        ]
-    }
-];
+const proyectosPrisma = crearProyectosPrisma({ pool, prismaPool });
 
-const fuentesPrismaPromises = new Map();
-
-function citarIdentificadorSql(nombre) {
-    return `"${String(nombre).replace(/"/g, '""')}"`;
-}
-
-async function obtenerDefinicionFuentePrisma(fuente) {
-    if (!fuentesPrismaPromises.has(fuente.clave)) {
-        fuentesPrismaPromises.set(fuente.clave, (async () => {
-            const tablasCandidatas = fuente.tablasCandidatas || [fuente.tablaCandidata];
-            const parametros = tablasCandidatas.map((_, indice) => `$${indice + 1}`).join(", ");
-            const resultado = await prismaPool.query(
-                `SELECT table_name, column_name
-                 FROM information_schema.columns
-                 WHERE table_schema = current_schema()
-                   AND lower(table_name) = ANY(ARRAY[${parametros}]::text[])`,
-                tablasCandidatas.map(nombre => String(nombre).toLowerCase())
-            );
-
-            const porTabla = new Map();
-            resultado.rows.forEach(fila => {
-                const tabla = String(fila.table_name).toLowerCase();
-                if (!porTabla.has(tabla)) porTabla.set(tabla, new Map());
-                porTabla.get(tabla).set(String(fila.column_name).toLowerCase(), fila.column_name);
-            });
-
-            let tabla = null;
-            let columnas = null;
-            for (const candidata of tablasCandidatas) {
-                const encontrada = porTabla.get(String(candidata).toLowerCase());
-                if (encontrada) {
-                    tabla = [...porTabla.entries()].find(([nombre]) => nombre === String(candidata).toLowerCase());
-                    tabla = resultado.rows.find(fila => String(fila.table_name).toLowerCase() === String(candidata).toLowerCase())?.table_name || candidata;
-                    columnas = encontrada;
-                    break;
-                }
-            }
-
-            if (!tabla || !columnas) {
-                return { disponible: false, motivo: `No se encontró la tabla ${fuente.nombre} en el esquema PRISMA seleccionado.` };
-            }
-
-            const enlaceProyecto = (fuente.enlacesProyecto || []).find(columna => columnas.has(columna));
-            if (!enlaceProyecto) {
-                return {
-                    disponible: false,
-                    tabla,
-                    motivo: `La tabla ${tabla} no contiene una columna de vínculo con el proyecto.`
-                };
-            }
-
-            return {
-                disponible: true,
-                tabla,
-                columnas,
-                enlaceProyecto: columnas.get(enlaceProyecto)
-            };
-        })().catch(error => {
-            fuentesPrismaPromises.delete(fuente.clave);
-            throw error;
-        }));
-    }
-
-    return fuentesPrismaPromises.get(fuente.clave);
-}
-
-function definicionesVariablesFuente(fuente, definicionTabla) {
-    if (!definicionTabla || !definicionTabla.disponible) {
-        return fuente.variables.map(variable => ({
-            ...variable,
-            disponible: false,
-            motivo: definicionTabla ? definicionTabla.motivo : "Fuente no disponible"
-        }));
-    }
-
-    const columnas = definicionTabla.columnas;
-    return fuente.variables.map(variable => {
-        if (variable.expresion) {
-            const requeridas = variable.requiereColumnas || [];
-            const disponible = requeridas.every(columna => columnas.has(columna));
-            return {
-                ...variable,
-                disponible,
-                sql: disponible ? `${variable.expresion} AS ${citarIdentificadorSql(variable.nombre)}` : null,
-                motivo: disponible ? null : "No hay columnas compatibles en la tabla."
-            };
-        }
-
-        const columnaOrigen = columnas.get(String(variable.columna || variable.nombre).toLowerCase());
-        const disponible = Boolean(columnaOrigen);
-        return {
-            ...variable,
-            disponible,
-            columnaOrigen,
-            motivo: disponible ? null : "No hay columnas compatibles en la tabla."
-        };
-    });
-}
-
-function camposAgregadosBeneficiosCompatibles(columnasDisponibles, dividirAnuales = false) {
-    const columnaPeriodicidad = columnasDisponibles.get("periodicidad");
-    const ajustarPeriodicidad = columna => dividirAnuales && columnaPeriodicidad
-        ? `CASE WHEN upper(${citarIdentificadorSql(columnaPeriodicidad)}) = 'ANUAL' THEN ${citarIdentificadorSql(columna)} / 12.0 ELSE ${citarIdentificadorSql(columna)} END`
-        : citarIdentificadorSql(columna);
-    const fuente = FUENTES_VARIABLES_PRISMA[0];
-    const campos = fuente.variables
-        .filter(variable => columnasDisponibles.has(variable.nombre))
-        .map(variable => {
-            const columna = ajustarPeriodicidad(columnasDisponibles.get(variable.nombre));
-            return `${variable.agregacion}(${columna}) AS ${citarIdentificadorSql(variable.nombre)}`;
-        });
-    const columnasTipoCantidad = columnasDisponibles.has("tipo") && columnasDisponibles.has("cantidad");
-    const cantidad = columnasTipoCantidad ? ajustarPeriodicidad(columnasDisponibles.get("cantidad")) : "";
-    if (columnasTipoCantidad) {
-        if (!columnasDisponibles.has("hh_obtenido")) {
-            campos.push(`SUM(${cantidad}) FILTER (WHERE upper("tipo") = 'HH') AS "hh_obtenido"`);
-        }
-        if (!columnasDisponibles.has("multa_obtenida")) {
-            campos.push(`SUM(${cantidad}) FILTER (WHERE upper("tipo") = 'MULTA') AS "multa_obtenida"`);
-        }
-    }
-    return { campos, columnasTipoCantidad };
-}
-
-function construirVariablesFuente(fuente, definicionTabla, fila) {
-    const definiciones = definicionesVariablesFuente(fuente, definicionTabla);
-    const columnas = definicionTabla && definicionTabla.disponible ? definicionTabla.columnas : new Map();
-    const columnasTipoCantidad = fuente.clave === "beneficios" && columnas.has("tipo") && columnas.has("cantidad");
-    const registros = Number((fila && fila.registros) || 0);
-
-    return definiciones.map(variable => {
-        let disponible = variable.disponible;
-        if (fuente.clave === "beneficios" && columnasTipoCantidad && ["hh_obtenido", "multa_obtenida"].includes(variable.nombre)) {
-            disponible = true;
-        }
-        const valorBruto = fila ? fila[variable.nombre] : null;
-        return {
-            nombre: variable.nombre,
-            etiqueta: variable.etiqueta || variable.nombre,
-            fuente: fuente.clave,
-            fuenteNombre: fuente.nombre,
-            descripcion: variable.descripcion || null,
-            disponible,
-            motivo: disponible ? null : (variable.motivo || "No disponible"),
-            valor: valorBruto === null || valorBruto === undefined ? null : Number(valorBruto),
-            registros
-        };
-    });
-}
-
-function camposAgregadosFuente(fuente, definicionTabla, periodo = null) {
-    if (!definicionTabla || !definicionTabla.disponible) return { campos: [], columnasTipoCantidad: false };
-    if (fuente.clave === "beneficios") {
-        return camposAgregadosBeneficiosCompatibles(definicionTabla.columnas, Boolean(periodo));
-    }
-
-    const campos = definicionesVariablesFuente(fuente, definicionTabla)
-        .filter(variable => variable.disponible)
-        .map(variable => {
-            if (variable.sql) return variable.sql;
-            return `${variable.agregacion}(${citarIdentificadorSql(variable.columnaOrigen)}) AS ${citarIdentificadorSql(variable.nombre)}`;
-        });
-    return { campos, columnasTipoCantidad: false };
-}
-
+// Única fuente de variables de PRISMA: lo leído de su API (tablas prisma_*)
 async function consultarVariablesPrismaPorProyecto(proyectosIds, periodo = null) {
     const ids = [...new Set((proyectosIds || []).filter(Number.isInteger))];
-    const porProyecto = new Map(ids.map(proyectoId => [proyectoId, {
-        proyecto_id: proyectoId,
-        fuentes: FUENTES_VARIABLES_PRISMA.map(fuente => ({
-            clave: fuente.clave,
-            nombre: fuente.nombre,
-            descripcion: fuente.descripcion,
-            disponible: false,
-            variables: construirVariablesFuente(fuente, null, { registros: 0 })
-        }))
-    }]));
-    if (!ids.length) return porProyecto;
-
-    for (const fuente of FUENTES_VARIABLES_PRISMA) {
-        let definicionTabla;
+    let fuenteApi = new Map();
+    if (ids.length) {
         try {
-            definicionTabla = await obtenerDefinicionFuentePrisma(fuente);
+            fuenteApi = await consultarFuenteApiPrisma({ pool, prismaPool, ids, periodo });
         } catch (error) {
-            definicionTabla = {
-                disponible: false,
-                motivo: fuente.clave === "beneficios"
-                    ? error.message
-                    : "No se pudo consultar esta fuente en PRISMA."
-            };
-            if (fuente.clave === "beneficios") throw error;
-            console.error(`No se pudo cargar la fuente PRISMA ${fuente.clave}:`, error);
+            console.error("No se pudo cargar la fuente de la API de PRISMA:", error.message);
         }
-
-        const filasPorProyecto = new Map();
-        if (definicionTabla.disponible) {
-            const { campos } = camposAgregadosFuente(fuente, definicionTabla, fuente.soportaPeriodo ? periodo : null);
-            const condiciones = [`${citarIdentificadorSql(definicionTabla.enlaceProyecto)} = ANY($1::integer[])`];
-            const parametros = [ids];
-
-            if (fuente.clave === "beneficios" && periodo && fuente.soportaPeriodo) {
-                const columnasDisponibles = definicionTabla.columnas;
-                const desde = columnasDisponibles.get("vigente_desde");
-                const hasta = columnasDisponibles.get("vigente_hasta");
-                let paramInicio = null;
-                let paramFin = null;
-                if (hasta) {
-                    parametros.push(periodo.inicio);
-                    paramInicio = "$" + parametros.length + "::date";
-                }
-                if (desde) {
-                    parametros.push(periodo.finExclusivo);
-                    paramFin = "$" + parametros.length + "::date";
-                }
-                if (desde) {
-                    const nombre = citarIdentificadorSql(desde);
-                    condiciones.push(`(${nombre} IS NULL OR ${nombre} < ${paramFin})`);
-                }
-                if (hasta) {
-                    const nombre = citarIdentificadorSql(hasta);
-                    condiciones.push(`(${nombre} IS NULL OR ${nombre} >= ${paramInicio})`);
-                }
-            }
-
-            if (campos.length || true) {
-                const selectCampos = campos.length ? ", " + campos.join(", ") : "";
-                const resultado = await prismaPool.query(
-                    `SELECT ${citarIdentificadorSql(definicionTabla.enlaceProyecto)} AS proyecto_id, COUNT(*)::integer AS registros${selectCampos}
-                     FROM ${citarIdentificadorSql(definicionTabla.tabla)}
-                     WHERE ${condiciones.join(" AND ")}
-                     GROUP BY ${citarIdentificadorSql(definicionTabla.enlaceProyecto)}`,
-                    parametros
-                );
-                resultado.rows.forEach(fila => filasPorProyecto.set(Number(fila.proyecto_id), fila));
-            }
-        }
-
-        ids.forEach(proyectoId => {
-            const entrada = porProyecto.get(proyectoId);
-            const indice = entrada.fuentes.findIndex(item => item.clave === fuente.clave);
-            const fila = filasPorProyecto.get(proyectoId) || { registros: 0 };
-            entrada.fuentes[indice] = {
-                clave: fuente.clave,
-                nombre: fuente.nombre,
-                descripcion: fuente.descripcion,
-                disponible: Boolean(definicionTabla && definicionTabla.disponible),
-                tabla: definicionTabla ? definicionTabla.tabla : null,
-                motivo: definicionTabla && !definicionTabla.disponible ? definicionTabla.motivo : null,
-                variables: construirVariablesFuente(fuente, definicionTabla, fila)
-            };
-        });
     }
-
-    return porProyecto;
+    return new Map(ids.map(id => [id, {
+        proyecto_id: id,
+        fuentes: [fuenteApi.get(id) || fuenteNoDisponible("No se pudieron consultar los datos de la API de PRISMA.")]
+    }]));
 }
 
 function aplanarVariablesPrisma(catalogoProyecto) {
     if (!catalogoProyecto) return [];
     return (catalogoProyecto.fuentes || []).flatMap(fuente => fuente.variables || []);
-}
-
-async function consultarVariablesBeneficiosPorProyecto(proyectosIds, periodo = null) {
-    const catalogos = await consultarVariablesPrismaPorProyecto(proyectosIds, periodo);
-    return new Map([...catalogos.entries()].map(([proyectoId, catalogo]) => {
-        const fuente = (catalogo.fuentes || []).find(item => item.clave === "beneficios");
-        return [proyectoId, fuente ? fuente.variables : []];
-    }));
-}
-
-async function consultarVariablesBeneficios(proyectoId) {
-    const resultados = await consultarVariablesBeneficiosPorProyecto([proyectoId]);
-    return resultados.get(proyectoId) || [];
 }
 
 async function consultarCatalogoVariablesPrisma(proyectoId) {
@@ -760,14 +470,10 @@ function datosVariable(body) {
         return { nombre, valor, pais: pais || null };
     }
 
-// true si el país está en la réplica de PRISMA y activo (o si no se indicó país)
+// true si el país está en PRISMA (o si no se indicó país)
 async function paisValido(codigo) {
     if (!codigo) return true;
-    const r = await prismaPool.query(
-        "SELECT 1 FROM pais WHERE codigo = $1 AND activo = true",
-        [codigo]
-    );
-    return r.rowCount > 0;
+    return (await proyectosPrisma.paises()).some(p => p.codigo === codigo);
 }
 
 // Ejecuta varias consultas como una sola operación: o se guardan todas o ninguna
@@ -882,10 +588,7 @@ app.get("/yo", verificarToken, async (req, res) => {
 // Países disponibles (salen de la réplica de PRISMA)
 app.get("/paises", verificarToken, async (req, res) => {
     try {
-        const result = await prismaPool.query(
-            "SELECT codigo, nombre FROM pais WHERE activo = true ORDER BY nombre"
-        );
-        res.json(result.rows);
+        res.json(await proyectosPrisma.paises());
     } catch (error) {
         console.error(error);
         res.status(500).json({ mensaje: "Error del servidor" });
@@ -895,14 +598,17 @@ app.get("/paises", verificarToken, async (req, res) => {
 // ---------- PROYECTOS (salen de PRISMA, solo lectura) ----------
 app.get("/proyectos", verificarToken, async (req, res) => {
     try {
-        const result = await prismaPool.query(
-            `SELECT i.id, i.nombre, p.nombre AS pais_nombre
-             FROM iniciativas i
-             LEFT JOIN pais p ON p.id = i.pais_id
-             WHERE i.estado = 'Implementado' AND i.eliminado_en IS NULL
-             ORDER BY i.nombre LIMIT 1000`
-        );
-        res.json(result.rows);
+        res.json(await proyectosPrisma.implementados());
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ mensaje: "Error del servidor" });
+    }
+});
+
+// De dónde salen los proyectos que se muestran: API y copia local, siempre por separado
+app.get("/prisma/estado", verificarToken, async (req, res) => {
+    try {
+        res.json(await proyectosPrisma.estado());
     } catch (error) {
         console.error(error);
         res.status(500).json({ mensaje: "Error del servidor" });
@@ -911,60 +617,11 @@ app.get("/proyectos", verificarToken, async (req, res) => {
 
 // Devuelve el nombre del proyecto si existe en PRISMA, o null
 async function nombreProyecto(id) {
-    const r = await prismaPool.query(
-        "SELECT nombre FROM iniciativas WHERE id = $1 AND estado = 'Implementado' AND eliminado_en IS NULL",
-        [id]
-    );
-    return r.rowCount ? r.rows[0].nombre : null;
+    return proyectosPrisma.nombre(id);
 }
 
 // ---------- MOTOR DE ECUACIONES ----------
-// Calcula con variables personalizadas, variables agregadas de PRISMA y métricas activas del proyecto.
-// Sin eval: se lee a mano número por número.
-
-class ErrorEcuacion extends Error {}
-
-function construirContexto(proyectoId, variablesFilas, metricasFilas, variablesPrisma) {
-    const variables = new Map();
-
-    // Carga una lista de variables y devuelve qué nombres vio y cuáles vio repetidos.
-    // Dentro del mismo proyecto, un nombre repetido solo puede ser de países distintos.
-    function agregar(lista) {
-        const vistos = new Set();
-        const repetidas = new Set();
-        lista.forEach(v => {
-            const k = v.nombre.toLowerCase();
-            if (vistos.has(k)) repetidas.add(k);
-            vistos.add(k);
-            variables.set(k, { nombre: v.nombre, valor: Number(v.valor) });
-        });
-        return { vistos, repetidas };
-    }
-
-    // Primero las generales; las del proyecto las reemplazan si se llaman igual
-    const generales = agregar(variablesFilas.filter(v => v.proyecto_id === null));
-    const delProyecto = agregar(variablesFilas.filter(v => v.proyecto_id === proyectoId));
-
-    // Nombres ambiguos: repetidos (por país) y que nadie más resuelve.
-    // Una general repetida no es problema si el proyecto tiene su propia variable con ese nombre.
-    const ambiguas = new Set();
-    generales.repetidas.forEach(k => { if (!delProyecto.vistos.has(k)) ambiguas.add(k); });
-    delProyecto.repetidas.forEach(k => ambiguas.add(k));
-
-    const metricas = new Map(metricasFilas.map(m => [m.nombre.toLowerCase(), m]));
-    (variablesPrisma || []).forEach(variable => {
-        const nombre = variable.nombre.toLowerCase();
-        variables.delete(nombre);
-        ambiguas.delete(nombre);
-        if (variable.valor !== null && Number.isFinite(variable.valor)) {
-            variables.set(nombre, {
-                nombre: variable.nombre,
-                valor: variable.valor
-            });
-        }
-    });
-    return { variables, metricas, ambiguas };
-}
+// El cálculo está en ecuaciones.js; aquí se reúnen los datos de cada proyecto.
 
 async function cargarContextos(proyectosIds, periodo = null) {
     const idsUnicos = [...new Set(proyectosIds)];
@@ -999,129 +656,6 @@ async function cargarContextos(proyectosIds, periodo = null) {
 async function cargarContexto(proyectoId) {
     const contextos = await cargarContextos([proyectoId]);
     return contextos.get(proyectoId);
-}
-
-const ES_PALABRA = /[\p{L}\p{N}_]/u;
-
-function evaluar(texto, ctx, pila = []) {
-    if (pila.length > 10) throw new ErrorEcuacion("Hay demasiadas métricas anidadas");
-
-    const nombres = [...ctx.variables.keys(), ...ctx.metricas.keys()].sort((a, b) => b.length - a.length);
-    const bajo = texto.toLowerCase();
-    const usadas = [];
-    const tokens = [];
-    let i = 0;
-
-    while (i < texto.length) {
-        const c = texto[i];
-        if (/\s/.test(c)) { i++; continue; }
-
-        // 1. ¿Empieza aquí el nombre de una variable o de una métrica? (el más largo primero)
-        const nombre = nombres.find(n =>
-            bajo.startsWith(n, i) && !ES_PALABRA.test(texto[i + n.length] || ""));
-        if (nombre) {
-            if (ctx.variables.has(nombre)) {
-                if (ctx.ambiguas.has(nombre)) {
-                    throw new ErrorEcuacion('La variable "' + nombre + '" existe para varios países en este proyecto. Desactiva las que sobren o usa nombres distintos (ej. "' + nombre + ' CO")');
-                }
-                const v = ctx.variables.get(nombre);
-                tokens.push({ t: "n", v: v.valor });
-                usadas.push({ tipo: "variable", nombre: v.nombre, valor: v.valor });
-            } else {
-                if (pila.includes(nombre)) throw new ErrorEcuacion("Una métrica no puede llamarse a sí misma");
-                const m = ctx.metricas.get(nombre);
-                const interno = evaluar(m.ecuacion, ctx, [...pila, nombre]);
-                tokens.push({ t: "n", v: interno.valor });
-                usadas.push({ tipo: "metrica", nombre: m.nombre, valor: interno.valor });
-            }
-            i += nombre.length;
-            continue;
-        }
-
-        // 2. Número (acepta 12,5 o 12.5)
-        const num = /^\d+(?:[.,]\d+)?/.exec(texto.slice(i));
-        if (num) {
-            tokens.push({ t: "n", v: Number(num[0].replace(",", ".")) });
-            i += num[0].length;
-            continue;
-        }
-
-        // 3. Operadores
-        if ("+-*/%^()".includes(c)) {
-            tokens.push({ t: c });
-            i++;
-            continue;
-        }
-
-        // 4. Palabra desconocida u otro símbolo
-        const palabra = /^[\p{L}\p{N}_]+/u.exec(texto.slice(i));
-        if (palabra) {
-            throw new ErrorEcuacion('"' + palabra[0] + '" no es una variable ni una métrica activa de este proyecto');
-        }
-        throw new ErrorEcuacion('Símbolo no permitido: "' + c + '" (usa + - * / % ^ y paréntesis)');
-    }
-
-    if (tokens.length === 0) throw new ErrorEcuacion("La ecuación está vacía");
-
-    // Lector: suma/resta -> multiplicación/división/módulo -> potencia -> número o paréntesis
-    let pos = 0;
-    const mirar = () => tokens[pos] && tokens[pos].t;
-
-    function suma() {
-        let x = producto();
-        while (mirar() === "+" || mirar() === "-") {
-            const op = tokens[pos++].t;
-            const y = producto();
-            x = op === "+" ? x + y : x - y;
-        }
-        return x;
-    }
-    function producto() {
-        let x = unario();
-        while (mirar() === "*" || mirar() === "/" || mirar() === "%") {
-            const op = tokens[pos++].t;
-            const y = unario();
-            if ((op === "/" || op === "%") && y === 0) {
-                throw new ErrorEcuacion(op === "/" ? "División entre cero" : "No se puede calcular módulo entre cero");
-            }
-            x = op === "*" ? x * y : op === "/" ? x / y : x % y;
-        }
-        return x;
-    }
-    function unario() {
-        if (mirar() === "-") { pos++; return -unario(); }
-        if (mirar() === "+") { pos++; return unario(); }
-        return potencia();
-    }
-    function potencia() {
-        const base = primario();
-        if (mirar() === "^") { pos++; return Math.pow(base, unario()); }
-        return base;
-    }
-    function primario() {
-        const tk = tokens[pos];
-        if (!tk) throw new ErrorEcuacion("La ecuación está incompleta (falta un valor al final)");
-        if (tk.t === "n") { pos++; return tk.v; }
-        if (tk.t === "(") {
-            pos++;
-            const x = suma();
-            if (mirar() !== ")") throw new ErrorEcuacion("Falta cerrar un paréntesis");
-            pos++;
-            return x;
-        }
-        throw new ErrorEcuacion('Operador "' + tk.t + '" en un lugar donde se esperaba un valor');
-    }
-
-    const valor = suma();
-    if (pos < tokens.length) {
-        throw new ErrorEcuacion(tokens[pos].t === ")" ? "Sobra un paréntesis" : "Falta un operador entre dos valores");
-    }
-    if (!Number.isFinite(valor)) throw new ErrorEcuacion("El resultado no es un número válido");
-
-    // Detalle sin repetidos
-    const vistos = new Set();
-    const detalle = usadas.filter(u => { const k = u.tipo + u.nombre; if (vistos.has(k)) return false; vistos.add(k); return true; });
-    return { valor: Math.round(valor * 1e6) / 1e6, detalle };
 }
 
 // Valida y calcula; devuelve {valor, detalle} o lanza ErrorEcuacion
@@ -1172,9 +706,9 @@ app.get("/variables", verificarToken, async (req, res) => {
              ORDER BY v.id`
         );
 
-        // El nombre del país viene de PRISMA (otra conexión); si no responde, se muestra el código
+        // El nombre del país viene de PRISMA; si no responde, se muestra el código
         try {
-            const paises = new Map((await prismaPool.query("SELECT codigo, nombre FROM pais")).rows.map(p => [p.codigo, p.nombre]));
+            const paises = new Map((await proyectosPrisma.paises()).map(p => [p.codigo, p.nombre]));
             result.rows.forEach(r => { r.pais = paises.get(r.pais_codigo) || null; });
         } catch (e) {
             console.error("No se pudo leer PRISMA:", e.message);
@@ -1186,21 +720,6 @@ app.get("/variables", verificarToken, async (req, res) => {
     }
 });
 
-app.get("/variables/beneficios", verificarToken, async (req, res) => {
-    const proyecto = idValido(req.query.proyecto_id);
-    if (proyecto === null) return res.status(400).json({ mensaje: "Selecciona un proyecto válido" });
-    try {
-        const variables = await consultarVariablesBeneficios(proyecto);
-        res.json(variables);
-    } catch (error) {
-        console.error("No se pudieron cargar las variables de BENEFICIOS:", error);
-        if (error.code === "BENEFICIOS_SCHEMA_INVALID") {
-            return res.status(422).json({ mensaje: error.message });
-        }
-        res.status(500).json({ mensaje: "No se pudo consultar BENEFICIOS en PRISMA. Revisa la conexión y el esquema configurado." });
-    }
-});
-
 app.get("/variables/prisma", verificarToken, async (req, res) => {
     const proyecto = idValido(req.query.proyecto_id);
     if (proyecto === null) return res.status(400).json({ mensaje: "Selecciona un proyecto válido" });
@@ -1209,9 +728,6 @@ app.get("/variables/prisma", verificarToken, async (req, res) => {
         res.json(catalogo);
     } catch (error) {
         console.error("No se pudo cargar el catálogo de variables de PRISMA:", error);
-        if (error.code === "BENEFICIOS_SCHEMA_INVALID") {
-            return res.status(422).json({ mensaje: error.message });
-        }
         res.status(500).json({ mensaje: "No se pudo consultar las fuentes de variables en PRISMA. Revisa la conexión y el esquema configurado." });
     }
 });
@@ -1475,8 +991,9 @@ async function datosMetrica(body) {
     try {
         await calcular(ecuacion, proyecto); // la ecuación debe poder calcularse
     } catch (e) {
-        if (e instanceof ErrorEcuacion) return { error: "Ecuación: " + e.message };
-        throw e;
+        // Un borrador se puede guardar aunque PRISMA aún no tenga el dato; para enviarlo sí debe calcularse
+        if (!(e instanceof ErrorEcuacion)) throw e;
+        if (!(e instanceof ErrorSinDato)) return { error: "Ecuación: " + e.message };
     }
     return {
         nombre,
@@ -1492,168 +1009,7 @@ async function datosMetrica(body) {
 }
 
 async function obtenerHorasAhorradasMensualesAcumuladas() {
-    const fuenteBeneficios = FUENTES_VARIABLES_PRISMA.find(f => f.clave === "beneficios");
-    let definicionBeneficios = null;
-    try {
-        definicionBeneficios = fuenteBeneficios ? await obtenerDefinicionFuentePrisma(fuenteBeneficios) : null;
-    } catch (error) {
-        console.error("No se pudo obtener la definición de BENEFICIOS para horas ahorradas mensuales:", error);
-        return { disponible: false, motivo: "No se pudo consultar BENEFICIOS en PRISMA.", meses: [] };
-    }
-
-    if (!definicionBeneficios || !definicionBeneficios.disponible || !definicionBeneficios.tabla) {
-        return {
-            disponible: false,
-            motivo: (definicionBeneficios && definicionBeneficios.motivo) || "La fuente BENEFICIOS no está disponible.",
-            meses: []
-        };
-    }
-
-    const columnas = definicionBeneficios.columnas;
-    const tabla = citarIdentificadorSql(definicionBeneficios.tabla);
-    const colPeriodicidad = columnas.get("periodicidad");
-    const ajustarAnual = (expresion) => colPeriodicidad
-        ? `CASE WHEN upper(${citarIdentificadorSql(colPeriodicidad)}) = 'ANUAL' THEN (${expresion}) / 12.0 ELSE (${expresion}) END`
-        : `(${expresion})`;
-
-    let expresionHoras = null;
-    if (columnas.has("hh_obtenido")) {
-        expresionHoras = ajustarAnual(citarIdentificadorSql(columnas.get("hh_obtenido")));
-    } else if (columnas.has("tipo") && columnas.has("cantidad")) {
-        const cantidad = ajustarAnual(citarIdentificadorSql(columnas.get("cantidad")));
-        expresionHoras = `CASE WHEN upper(${citarIdentificadorSql(columnas.get("tipo"))}) = 'HH' THEN ${cantidad} ELSE 0 END`;
-    } else {
-        return {
-            disponible: false,
-            motivo: "No hay datos de horas ahorradas (hh_obtenido/tipo-cantidad) en BENEFICIOS.",
-            meses: []
-        };
-    }
-
-    const colDesde = columnas.get("vigente_desde") || null;
-    const colHasta = columnas.get("vigente_hasta") || null;
-    const tieneVigencia = Boolean(colDesde || colHasta);
-
-    try {
-        let inicioSerie = null;
-        let finSerie = null;
-        if (tieneVigencia) {
-            const exprMin = colDesde ? citarIdentificadorSql(colDesde) : citarIdentificadorSql(colHasta);
-            const exprMax = colHasta ? citarIdentificadorSql(colHasta) : citarIdentificadorSql(colDesde);
-            const rango = await prismaPool.query(
-                `SELECT
-                    MIN(${exprMin})::timestamptz AS fecha_min,
-                    MAX(COALESCE(${exprMax}, CURRENT_DATE))::timestamptz AS fecha_max
-                 FROM ${tabla}`
-            );
-            const fechaMin = rango.rows[0] && rango.rows[0].fecha_min ? new Date(rango.rows[0].fecha_min) : null;
-            const fechaMax = rango.rows[0] && rango.rows[0].fecha_max ? new Date(rango.rows[0].fecha_max) : null;
-            if (fechaMin && fechaMax && !Number.isNaN(fechaMin.getTime()) && !Number.isNaN(fechaMax.getTime())) {
-                inicioSerie = new Date(Date.UTC(fechaMin.getUTCFullYear(), fechaMin.getUTCMonth(), 1));
-                const ahora = new Date();
-                const finDatos = new Date(Date.UTC(fechaMax.getUTCFullYear(), fechaMax.getUTCMonth(), 1));
-                const finActual = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1));
-                finSerie = finDatos > finActual ? finDatos : finActual;
-            }
-        }
-
-        if (!inicioSerie || !finSerie || inicioSerie > finSerie) {
-            const ahora = new Date();
-            finSerie = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1));
-            inicioSerie = new Date(Date.UTC(finSerie.getUTCFullYear(), finSerie.getUTCMonth() - 11, 1));
-        }
-
-        const maxMeses = 36;
-        const totalMeses = (finSerie.getUTCFullYear() - inicioSerie.getUTCFullYear()) * 12 +
-            (finSerie.getUTCMonth() - inicioSerie.getUTCMonth()) + 1;
-        if (totalMeses > maxMeses) {
-            inicioSerie = new Date(Date.UTC(finSerie.getUTCFullYear(), finSerie.getUTCMonth() - (maxMeses - 1), 1));
-        }
-
-        const meses = [];
-        let cursor = new Date(inicioSerie);
-        while (cursor <= finSerie) {
-            meses.push({
-                anio: cursor.getUTCFullYear(),
-                mes: cursor.getUTCMonth() + 1,
-                inicio: new Date(cursor),
-                finExclusivo: new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1)),
-                horas: 0,
-                acumulado: 0
-            });
-            cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
-        }
-
-        if (!tieneVigencia) {
-            const total = await prismaPool.query(
-                `SELECT COALESCE(SUM(${expresionHoras}), 0)::numeric AS total FROM ${tabla}`
-            );
-            const valorTotal = Number(total.rows[0] && total.rows[0].total) || 0;
-            if (meses.length) meses[meses.length - 1].horas = valorTotal;
-        } else {
-            const selectCols = [`(${expresionHoras})::numeric AS valor`];
-            if (colDesde) selectCols.push(`${citarIdentificadorSql(colDesde)}::timestamptz AS desde`);
-            if (colHasta) selectCols.push(`${citarIdentificadorSql(colHasta)}::timestamptz AS hasta`);
-            const finSerieExclusivo = new Date(Date.UTC(finSerie.getUTCFullYear(), finSerie.getUTCMonth() + 1, 1));
-            const condiciones = [];
-            const params = [];
-            if (colDesde) {
-                params.push(finSerieExclusivo.toISOString());
-                condiciones.push(`(${citarIdentificadorSql(colDesde)} IS NULL OR ${citarIdentificadorSql(colDesde)} < $${params.length}::timestamptz)`);
-            }
-            if (colHasta) {
-                params.push(inicioSerie.toISOString());
-                condiciones.push(`(${citarIdentificadorSql(colHasta)} IS NULL OR ${citarIdentificadorSql(colHasta)} >= $${params.length}::timestamptz)`);
-            }
-            const where = condiciones.length ? ` WHERE ${condiciones.join(" AND ")}` : "";
-            const filas = await prismaPool.query(
-                `SELECT ${selectCols.join(", ")} FROM ${tabla}${where}`,
-                params
-            );
-
-            const aFecha = (valor) => {
-                if (!valor) return null;
-                const fecha = valor instanceof Date ? valor : new Date(valor);
-                return Number.isNaN(fecha.getTime()) ? null : fecha;
-            };
-
-            for (const fila of filas.rows) {
-                const valor = Number(fila.valor) || 0;
-                if (!valor) continue;
-                const desde = aFecha(fila.desde);
-                const hasta = aFecha(fila.hasta);
-                for (const bucket of meses) {
-                    const iniciaAntesDeFinMes = !desde || desde < bucket.finExclusivo;
-                    const terminaDespuesDeInicioMes = !hasta || hasta >= bucket.inicio;
-                    if (iniciaAntesDeFinMes && terminaDespuesDeInicioMes) {
-                        bucket.horas += valor;
-                    }
-                }
-            }
-        }
-
-        let acumulado = 0;
-        const resultadoMeses = meses.map(bucket => {
-            const horas = Math.round((Number(bucket.horas) || 0) * 100) / 100;
-            acumulado += horas;
-            return {
-                anio: bucket.anio,
-                mes: bucket.mes,
-                horas,
-                acumulado: Math.round(acumulado * 100) / 100
-            };
-        });
-
-        return {
-            disponible: true,
-            fuente_temporal: tieneVigencia ? "vigencias" : "sin_vigencias",
-            meses: resultadoMeses,
-            total_acumulado: Math.round(acumulado * 100) / 100
-        };
-    } catch (error) {
-        console.error("No se pudo calcular las horas ahorradas mensuales acumuladas:", error);
-        return { disponible: false, motivo: "No se pudo calcular la serie mensual de horas ahorradas.", meses: [] };
-    }
+    return horasMensuales(pool);
 }
 async function obtenerResumenDashboard() {
     if (cacheResumenDashboard && Date.now() - cacheResumenDashboard.creadoEn < TIEMPO_CACHE_RESUMEN_MS) {
@@ -1670,32 +1026,24 @@ async function obtenerResumenDashboard() {
              WHERE m.estado = 'activa'
              ORDER BY m.enviada_en DESC NULLS LAST, m.id DESC`
         ),
-        prismaPool.query(
-            "SELECT COUNT(*)::integer AS total FROM iniciativas WHERE eliminado_en IS NULL"
-        ).catch(error => {
+        proyectosPrisma.implementados().catch(error => {
             console.error("No se pudo contar los proyectos de PRISMA:", error.message);
             return null;
         })
     ]);
 
-    const paisesPorProyecto = new Map();
+    let paisesPorProyecto = new Map();
     let contextos = new Map();
     if (metricas.rows.length) {
         const idsProyecto = metricas.rows.map(metrica => metrica.proyecto_id);
         const [datosPaises, contextosCargados] = await Promise.all([
-            prismaPool.query(
-                `SELECT i.id, p.nombre AS pais_nombre
-                 FROM iniciativas i
-                 LEFT JOIN pais p ON p.id = i.pais_id
-                 WHERE i.id = ANY($1::integer[])`,
-                [idsProyecto.filter(Number.isInteger)]
-            ).catch(error => {
+            proyectosPrisma.paisesPorProyecto(idsProyecto.filter(Number.isInteger)).catch(error => {
                 console.error("No se pudieron cargar los países de los proyectos:", error.message);
-                return { rows: [] };
+                return new Map();
             }),
             cargarContextos(idsProyecto)
         ]);
-        datosPaises.rows.forEach(proyecto => paisesPorProyecto.set(proyecto.id, proyecto.pais_nombre));
+        paisesPorProyecto = datosPaises;
         contextos = contextosCargados;
     }
 
@@ -1734,7 +1082,7 @@ async function obtenerResumenDashboard() {
                 grupo_global_descripcion: metrica.grupo_global_descripcion,
                 descripcion: metrica.descripcion,
                 valor: null,
-                error: "No se pudo calcular esta métrica con los datos actuales."
+                error: error instanceof ErrorSinDato ? error.message : "No se pudo calcular esta métrica con los datos actuales."
             };
         }
     });
@@ -1742,7 +1090,7 @@ async function obtenerResumenDashboard() {
     const resumen = {
         total_metricas: metricas.rows.length,
         total_proyectos: new Set(metricas.rows.map(metrica => metrica.proyecto_id).filter(id => id !== null)).size,
-        proyectos_prisma: proyectos ? proyectos.rows[0].total : null,
+        proyectos_prisma: proyectos ? proyectos.length : null,
         metricas: resultados
     };
     cacheResumenDashboard = { creadoEn: Date.now(), datos: resumen };
@@ -1757,6 +1105,53 @@ app.get("/dashboard/resumen", verificarToken, async (req, res) => {
     } catch (error) {
         console.error("No se pudo generar el resumen del dashboard:", error);
         res.status(500).json({ mensaje: "No se pudo cargar el resumen" });
+    }
+});
+
+// ---------- TABLERO REGIONAL ----------
+app.get("/dashboard/regional", verificarToken, async (req, res) => {
+    try {
+        res.set("Cache-Control", "private, max-age=0, must-revalidate");
+        res.json(await calcularTablero({ pool, proyectosPrisma }));
+    } catch (error) {
+        console.error("No se pudo generar el tablero regional:", error);
+        res.status(500).json({ mensaje: "No se pudo cargar el tablero regional" });
+    }
+});
+
+app.get("/tablero-datos", verificarToken, puedeAgregar, async (req, res) => {
+    try {
+        res.json(await listarDatos(pool));
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ mensaje: "Error del servidor" });
+    }
+});
+
+app.post("/tablero-datos", verificarToken, puedeAgregar, async (req, res) => {
+    try {
+        const [proyectos, paises] = await Promise.all([proyectosPrisma.implementados(), proyectosPrisma.paises()]);
+        const dato = leerDato(req.body || {}, { proyectos, paises });
+        if (dato.error) return res.status(400).json({ mensaje: dato.error });
+        res.status(201).json({ id: await guardarDato(pool, dato, req.user.id) });
+    } catch (error) {
+        if (error.code === "23505") {
+            return res.status(409).json({ mensaje: "Ya hay un dato igual para ese mes. Anúlalo antes de registrar otro." });
+        }
+        console.error(error);
+        res.status(500).json({ mensaje: "Error del servidor" });
+    }
+});
+
+app.patch("/tablero-datos/:id/anular", verificarToken, soloSuper, async (req, res) => {
+    try {
+        const id = idValido(req.params.id);
+        if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
+        if (!(await anularDato(pool, id, req.user.id))) return res.status(404).json({ mensaje: "El dato no existe o ya fue anulado" });
+        res.json({ mensaje: "Dato anulado" });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ mensaje: "Error del servidor" });
     }
 });
 
@@ -1811,20 +1206,6 @@ app.get("/dashboard/comparacion-mensual", verificarToken, async (req, res) => {
     const periodos = [periodoA, periodoB];
 
     try {
-        const fuenteBeneficios = FUENTES_VARIABLES_PRISMA.find(f => f.clave === "beneficios");
-        let definicionBeneficios = null;
-        try {
-            definicionBeneficios = fuenteBeneficios ? await obtenerDefinicionFuentePrisma(fuenteBeneficios) : null;
-        } catch (error) {
-            console.error("No se pudo obtener la definición de BENEFICIOS para comparación mensual:", error);
-            definicionBeneficios = null;
-        }
-        const columnasBeneficios = definicionBeneficios?.disponible ? definicionBeneficios.columnas : new Map();
-        const colDesde = columnasBeneficios.get("vigente_desde") || null;
-        const colHasta = columnasBeneficios.get("vigente_hasta") || null;
-        const tieneVigenciaDesde = Boolean(colDesde);
-        const tieneVigenciaHasta = Boolean(colHasta);
-
         const resultadoMetricas = await pool.query(
             `SELECT m.id, m.nombre, m.ecuacion, m.proyecto_id, m.grupo_global_id,
                     g.nombre AS grupo_global_nombre, g.descripcion AS grupo_global_descripcion
@@ -1850,44 +1231,8 @@ app.get("/dashboard/comparacion-mensual", verificarToken, async (req, res) => {
             .filter(Number.isInteger))];
 
         const coberturaPorAnio = new Map();
-        if (proyectosIds.length && definicionBeneficios?.disponible && definicionBeneficios.enlaceProyecto && definicionBeneficios.tabla) {
-            const anios = [...new Set(periodos.map(p => p.anio))];
-            for (const anio of anios) {
-                const enlace = `"${String(definicionBeneficios.enlaceProyecto).replace(/"/g, '""')}"`;
-                const tabla = `"${String(definicionBeneficios.tabla).replace(/"/g, '""')}"`;
-                const condicionesPeriodo = [`${enlace} = ANY($1::integer[])`];
-                const parametrosPeriodo = [proyectosIds];
-                const inicioAnio = anio + "-01-01";
-                const finAnio = (anio + 1) + "-01-01";
-                const checksVigencia = [];
-
-                if (colDesde) {
-                    const desde = `"${String(colDesde).replace(/"/g, '""')}"`;
-                    parametrosPeriodo.push(finAnio);
-                    condicionesPeriodo.push(`(${desde} IS NULL OR ${desde} < $${parametrosPeriodo.length}::date)`);
-                    checksVigencia.push(`${desde} IS NOT NULL`);
-                }
-                if (colHasta) {
-                    const hasta = `"${String(colHasta).replace(/"/g, '""')}"`;
-                    parametrosPeriodo.push(inicioAnio);
-                    condicionesPeriodo.push(`(${hasta} IS NULL OR ${hasta} >= $${parametrosPeriodo.length}::date)`);
-                    checksVigencia.push(`${hasta} IS NOT NULL`);
-                }
-
-                const temporal = await prismaPool.query(
-                    `SELECT COUNT(*)::integer AS registros_en_anio,
-                            COUNT(*) FILTER (WHERE ${checksVigencia.length ? "(" + checksVigencia.join(" OR ") + ")" : "false"})::integer AS registros_con_vigencia
-                     FROM ${tabla}
-                     WHERE ${condicionesPeriodo.join(" AND ")}`,
-                    parametrosPeriodo
-                );
-                coberturaPorAnio.set(anio, temporal.rows[0] || { registros_en_anio: 0, registros_con_vigencia: 0 });
-            }
-        } else {
-            // Sin fuente BENEFICIOS disponible: no podemos calcular cobertura temporal desde PRISMA.
-            for (const anio of [...new Set(periodos.map(p => p.anio))]) {
-                coberturaPorAnio.set(anio, { registros_en_anio: 0, registros_con_vigencia: 0 });
-            }
+        for (const anio of new Set(periodos.map(p => p.anio))) {
+            coberturaPorAnio.set(anio, await coberturaAnual({ pool, prismaPool }, proyectosIds, anio));
         }
 
         const resultados = [];
@@ -1949,12 +1294,7 @@ app.get("/dashboard/comparacion-mensual", verificarToken, async (req, res) => {
         res.json({
             periodicidad: "mensual",
             periodos: periodos.map(p => ({ mes: p.mes, anio: p.anio })),
-            regla_anual: "cantidad anual dividida entre 12",
-            fuente_temporal: tieneVigenciaDesde || tieneVigenciaHasta ? "vigencias" : "sin_vigencias",
-            campos_vigencia: {
-                desde: tieneVigenciaDesde,
-                hasta: tieneVigenciaHasta
-            },
+            fuente_temporal: "vigencias",
             grupos,
             resultados
         });
@@ -2762,28 +2102,47 @@ app.listen(PUERTO, async () => {
         await prepararAuditoria();
     await prepararLogsSistema();
         await prepararEsquema();
+        await prepararTablasPrisma(pool);
+        await prepararTablero(pool);
         estadoBd = "conectada";
     } catch (error) {
         estadoBd = "SIN CONEXIÓN (" + (error.message || error.code || "error") + ")";
     }
 
-    let estadoPrisma;
+    // Lectura diaria de la API de PRISMA: apagada salvo PRISMA_SYNC_HABILITADA=true
+    const sincronizacionActiva = crearSincronizacionPrisma({
+        pool,
+        idsExistentes: () => idsDeLaCopia(prismaPool),
+        registrarLog: registrarLogSistema,
+        alTerminar: () => { cacheResumenDashboard = null; cacheHorasAhorradasAcumuladas = null; }
+    }).iniciar();
+
+    let lineaApi, lineaCopia, lineaFuente;
     try {
-        const r = await prismaPool.query("SELECT COUNT(*)::int AS n FROM iniciativas");
-        estadoPrisma = "conectada (" + r.rows[0].n + " proyectos)";
+        const p = await proyectosPrisma.estado();
+        lineaApi = (p.api.ambiente || "sin URL configurada") + " - " + (p.api.visibles === null
+            ? "sin lecturas exitosas todavía"
+            : p.api.visibles + " iniciativas visibles en la última lectura exitosa (" + new Date(p.api.ultima_lectura).toLocaleString("es-CO") + ")");
+        if (p.api.ultimo_estado && p.api.ultimo_estado !== "exito") lineaApi += " - último intento: " + (p.api.ultimo_error || p.api.ultimo_estado);
+        lineaCopia = (p.copia.implementadas === null ? "SIN CONEXIÓN" : p.copia.implementadas + " implementadas") + " (no es la API)";
+        lineaFuente = p.fuente === "api" ? "API de PRISMA" : "copia local";
     } catch (error) {
-        estadoPrisma = "SIN CONEXIÓN (" + (error.message || error.code || "error") + ")";
+        lineaApi = lineaCopia = lineaFuente = "SIN CONEXIÓN (" + (error.message || error.code || "error") + ")";
     }
 
+    // Emojis como códigos Unicode: así no se dañan si el archivo se guarda con otra codificación
+    const fila = (emoji, etiqueta, valor) => console.log(emoji + " " + etiqueta.padEnd(15) + ": " + valor);
     console.log(LINEA);
-    console.log("🚀 MIDAS · PANEL DE ADMINISTRACIÓN - EXPRESS + POSTGRESQL");
+    console.log("\u{1F680} MIDAS · PANEL DE ADMINISTRACIÓN - EXPRESS + POSTGRESQL");
     console.log(LINEA);
-    console.log("ð Login: http://127.0.0.1:5500/auth/login.html");
-    console.log("ðï¸  Base de datos: " + process.env.DB_NAME + " @ " + process.env.DB_HOST + ":" + process.env.DB_PORT + " â " + estadoBd);
-    console.log("ð PRISMA: " + (PRISMA_REAL
-        ? process.env.PRISMA_DB_NAME + " @ " + (process.env.PRISMA_DB_HOST || process.env.DB_HOST) + " (esquema " + (process.env.PRISMA_DB_SCHEMA || "prisma") + ")"
-        : "copia en " + process.env.DB_NAME + " (esquema prisma)") + " â " + estadoPrisma);
-    console.log("ð¤ Primer admin: node crearAdmin.js (ver README)");
-    console.log("ð Ctrl + C para detener");
+    fila("\u{1F512}", "Login", "http://127.0.0.1:5500/auth/login.html");
+    fila("\u{1F4BE}", "Base de datos", process.env.DB_NAME + " @ " + process.env.DB_HOST + ":" + process.env.DB_PORT + " - " + estadoBd);
+    fila("\u{1F504}", "Sincronización", "cada 24 h, " + (sincronizacionActiva ? "habilitada" : "apagada"));
+    fila("\u{1F50C}", "API de PRISMA", lineaApi);
+    fila("\u{1F4C1}", "Copia local", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +
+        (ESQUEMA_PRISMA === "prisma_demo" ? "DATOS FICTICIOS [DEMO], " : "") + lineaCopia);
+    fila("\u{1F4CA}", "MIDAS muestra", lineaFuente);
+    fila("\u{1F464}", "Primer admin", "node crearAdmin.js (ver README)");
+    fila("\u{1F6D1}", "Detener", "Ctrl + C");
     console.log(LINEA);
 });
