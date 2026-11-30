@@ -333,7 +333,7 @@ El proyecto aún no cuenta con `Dockerfile`, `docker-compose.yml` ni configuraci
 - `database/export_bd_prisma_postgres.sql` elimina y recrea el esquema `prisma`: ejecútalo solo sobre una base local preparada para ello.
 - Los datos `[DEMO]` son sintéticos; no representan cifras de proyectos reales.
 - Las pruebas automatizadas se ejecutan con `npm test` desde `backend` (ver [Pruebas](#pruebas)).
-- `.gitignore` excluye `.env` y sus variantes, certificados y claves, bases, respaldos, logs, reportes `reporte_midas_*.xlsx`, `.vscode/` y `docs/architecture/`. Ignorar un archivo no retira lo que ya esté en el historial de Git.
+- `.gitignore` excluye `.env` y sus variantes, certificados y claves, bases, respaldos, logs, `.vscode/` y `docs/architecture/`. Ignorar un archivo no retira lo que ya esté en el historial de Git.
 - La conexión del frontend usa HTTP local para desarrollo. Antes de exponer la aplicación fuera de un entorno local se deben definir HTTPS, CORS, gestión segura de secretos y controles de acceso acordes al entorno corporativo.
 
 ## Solución de problemas
@@ -395,7 +395,7 @@ DashboardPostgres/
 │   └── resumen/
 │       └── inicio.html
 ├── scripts/
-│   └── reporte_metricas.py
+│   └── check-mojibake.js
 └── README.md
 ```
 
@@ -412,14 +412,3 @@ Ejecuta estos comandos desde `backend`:
 | `npm test` | Ejecuta las pruebas automatizadas. |
 | `npm run crear-usuario` | Abre el asistente interactivo para crear un usuario activo. |
 | `npm run generar-demo` | Genera el SQL de datos sintéticos en `database/prisma_demo_seed.sql`. |
-
-### Reporte opcional en Excel
-
-El script `scripts/reporte_metricas.py` puede exportar métricas activas, variables, resumen por proyecto e historial mediante la API de MIDAS. Requiere el backend en ejecución y los paquetes Python `requests` y `openpyxl`:
-
-```powershell
-python -m pip install requests openpyxl
-python .\scripts\reporte_metricas.py
-```
-
-El script solicita credenciales interactivamente; no las pases como argumentos. El archivo de salida se guarda en la carpeta desde la que se ejecuta y los nombres `reporte_midas_*.xlsx` están ignorados por Git.
