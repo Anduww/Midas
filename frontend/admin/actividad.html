@@ -12,208 +12,155 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=20261130-logo">
     <link href="../css/buttons.css" rel="stylesheet">
-    <link href="../css/app.css?v=20261130-logo" rel="stylesheet">
-    <style>
-        :root, [data-bs-theme="dark"] {
-            --bs-body-bg: #06111f;
-            --bs-body-color: #e4edf5;
-            --bs-emphasis-color: #f5fbff;
-            --bs-secondary-color: #a9bdcc;
-            --bs-secondary-bg: #0a1a2b;
-            --bs-tertiary-bg: #0d2235;
-            --bs-border-color: #18384c;
-            --bs-primary: #00cfe8;
-            --bs-primary-rgb: 0, 207, 232;
-            --bs-info: #00d9e8;
-            --bs-info-rgb: 0, 217, 232;
-        }
-
-        body { background: #030b15; }
-
-        #numeroPagina { width: 4.5rem; text-align: center; }
-
-        .paginacion-actividad .btn { min-width: 2.5rem; }
-    </style>
+    <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
+    <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
+    <link href="../css/admin.css?v=20261130-barra" rel="stylesheet">
 </head>
 <body>
     <nav class="navbar bg-body border-bottom border-secondary-subtle px-3 px-lg-4 py-3">
-        <a href="panel.html" class="navbar-brand d-flex align-items-center gap-2 fw-bold text-warning mb-0">
-            <img class="marca-midas" src="../assets/midas-horizontal.svg?v=20261130-logo" alt="MIDAS" width="159" height="32">
-        </a>
-        <a href="panel.html" class="btn btn-sm btn-outline-info">
-            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Volver al panel
-        </a>
+        <div class="d-flex align-items-center gap-3">
+            <a href="panel.html" class="navbar-brand mb-0 me-0"><img class="marca-midas" src="../assets/midas-horizontal.svg?v=20261130-logo" alt="MIDAS" width="159" height="32"></a>
+        </div>
+        <a href="panel.html" class="btn boton-barra"><i class="bi bi-arrow-left" aria-hidden="true"></i>Volver al panel</a>
     </nav>
 
-    <main class="container-fluid px-3 px-lg-4 py-4">
-        <header class="mb-4">
-            <h1 class="h3 fw-bold mb-1">Registro de actividad</h1>
-            <p class="text-body-secondary mb-0">Consulta acciones administrativas y eventos técnicos registrados en MIDAS.</p>
+    <main class="container-fluid vista-admin active px-3 px-lg-4 py-4">
+        <header class="actividad-encabezado">
+            <h1>Registro de actividad</h1>
+            <div class="nota">Consulta acciones administrativas y eventos técnicos registrados en MIDAS.</div>
         </header>
 
-        <div class="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Tipo de registro">
-            <button id="tabActividad" class="btn btn-info" type="button" role="tab" aria-selected="true">
-                <i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>Actividad administrativa
-            </button>
-            <button id="tabLogs" class="btn btn-outline-info" type="button" role="tab" aria-selected="false">
-                <i class="bi bi-bug me-1" aria-hidden="true"></i>Logs del sistema
-            </button>
+        <div class="pestanas" role="tablist" aria-label="Tipo de registro">
+            <button id="tabActividad" class="btn btn-info" type="button" role="tab" aria-selected="true"><i class="bi bi-clipboard-check me-2" aria-hidden="true"></i>Actividad administrativa</button>
+            <button id="tabLogs" class="btn btn-outline-info" type="button" role="tab" aria-selected="false"><i class="bi bi-bug me-2" aria-hidden="true"></i>Logs del sistema</button>
         </div>
 
-        <section id="panelActividad" class="card" aria-label="Actividad registrada">
-            <div class="card-header">
-                <div class="row g-2 align-items-end">
-                    <div class="col-12 col-lg">
-                        <label for="texto" class="form-label small">Buscar actividad</label>
-                        <input id="texto" type="search" class="form-control"
-                            placeholder="Persona, acción, entidad o detalle">
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="desde" class="form-label small">Desde</label>
-                        <input id="desde" type="date" class="form-control">
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="hasta" class="form-label small">Hasta</label>
-                        <input id="hasta" type="date" class="form-control">
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="orden" class="form-label small">Orden</label>
-                        <select id="orden" class="form-select">
-                            <option value="desc">Más recientes</option>
-                            <option value="asc">Más antiguos</option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-sm-auto">
-                        <button id="btnBuscar" class="btn btn-info w-100" type="button">
-                            <i class="bi bi-search me-1" aria-hidden="true"></i>Buscar
-                        </button>
-                    </div>
-                    <div class="col-12 col-lg-auto ms-lg-auto text-lg-end">
-                        <span id="contador" class="small text-body-secondary" aria-live="polite"></span>
+        <section id="panelActividad" class="panel admin-panel" aria-label="Actividad registrada">
+            <div class="admin-encabezado">
+                <div class="admin-titulo">
+                    <span class="aro" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span>
+                    <div>
+                        <h2 id="tituloActividad">Actividad administrativa</h2>
+                        <div class="nota">Quién hizo cada cambio y cuándo.</div>
                     </div>
                 </div>
+                <span id="contador" class="admin-proyecto" aria-live="polite"></span>
             </div>
-
+            <div class="actividad-filtros">
+                <div class="actividad-busqueda">
+                    <label for="texto" class="form-label">Buscar actividad</label>
+                    <div class="campo-icono"><i class="bi bi-search" aria-hidden="true"></i><input id="texto" type="search" class="form-control" placeholder="Persona, acción, entidad o detalle"></div>
+                </div>
+                <div>
+                    <label for="desde" class="form-label">Desde</label>
+                    <input id="desde" type="date" class="form-control">
+                </div>
+                <div>
+                    <label for="hasta" class="form-label">Hasta</label>
+                    <input id="hasta" type="date" class="form-control">
+                </div>
+                <div>
+                    <label for="orden" class="form-label">Orden</label>
+                    <select id="orden" class="form-select">
+                        <option value="desc">Más recientes</option>
+                        <option value="asc">Más antiguos</option>
+                    </select>
+                </div>
+                <button id="btnBuscar" class="btn admin-boton" type="button"><i class="bi bi-search me-1" aria-hidden="true"></i>Buscar</button>
+            </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="text-nowrap">
-                        <tr>
-                            <th scope="col">N°</th>
-                            <th scope="col">Fecha</th>
-                            <th scope="col">Persona</th>
-                            <th scope="col">Acción</th>
-                            <th scope="col">Detalle</th>
-                        </tr>
+                    <thead>
+                        <tr><th scope="col">N°</th><th scope="col">Fecha</th><th scope="col">Persona</th><th scope="col">Acción</th><th scope="col">Detalle</th></tr>
                     </thead>
                     <tbody id="cuerpo">
                         <tr><td class="text-body-secondary py-4 text-center" colspan="5">Cargando actividad…</td></tr>
                     </tbody>
                 </table>
             </div>
-
-            <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <span id="estadoPagina" class="small text-body-secondary" aria-live="polite"></span>
-                <div class="paginacion-actividad d-flex align-items-center gap-2"
-                    aria-label="Paginación del registro de actividad">
-                    <button id="primeraPagina" class="btn btn-sm btn-outline-info" type="button"
-                        aria-label="Ir a la primera página" title="Primera página">&lt;&lt;</button>
-                    <button id="paginaAnterior" class="btn btn-sm btn-outline-info" type="button"
-                        aria-label="Página anterior" title="Anterior">&lt;</button>
-                    <label class="small text-body-secondary d-flex align-items-center gap-2" for="numeroPagina">
-                        Página
-                        <input id="numeroPagina" class="form-control form-control-sm" type="number" min="1"
-                            value="1" inputmode="numeric">
+            <div class="paginacion">
+                <span id="estadoPagina" class="nota" aria-live="polite"></span>
+                <div class="paginacion-controles" role="group" aria-label="Paginación del registro de actividad">
+                    <button id="primeraPagina" class="boton-icono" type="button" aria-label="Ir a la primera página" title="Primera página"><i class="bi bi-chevron-double-left" aria-hidden="true"></i></button>
+                    <button id="paginaAnterior" class="boton-icono" type="button" aria-label="Página anterior" title="Anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                    <label class="nota" for="numeroPagina">Página
+                        <input id="numeroPagina" class="form-control" type="number" min="1" value="1" inputmode="numeric">
                         <span>de <strong id="totalPaginas">1</strong></span>
                     </label>
-                    <button id="paginaSiguiente" class="btn btn-sm btn-outline-info" type="button"
-                        aria-label="Página siguiente" title="Siguiente">&gt;</button>
-                    <button id="ultimaPagina" class="btn btn-sm btn-outline-info" type="button"
-                        aria-label="Ir a la última página" title="Última página">&gt;&gt;</button>
+                    <button id="paginaSiguiente" class="boton-icono" type="button" aria-label="Página siguiente" title="Siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                    <button id="ultimaPagina" class="boton-icono" type="button" aria-label="Ir a la última página" title="Última página"><i class="bi bi-chevron-double-right" aria-hidden="true"></i></button>
                 </div>
             </div>
         </section>
 
-        <section id="panelLogs" class="card d-none" aria-label="Logs del sistema">
-            <div class="card-header">
-                <div class="row g-2 align-items-end">
-                    <div class="col-12 col-lg">
-                        <label for="logTexto" class="form-label small">Buscar log</label>
-                        <input id="logTexto" type="search" class="form-control"
-                            placeholder="Mensaje, origen, acción, usuario o detalle">
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="logNivel" class="form-label small">Nivel</label>
-                        <select id="logNivel" class="form-select">
-                            <option value="">Todos</option>
-                            <option value="error">Error</option>
-                            <option value="warn">Advertencia</option>
-                            <option value="info">Info</option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="logDesde" class="form-label small">Desde</label>
-                        <input id="logDesde" type="date" class="form-control">
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="logHasta" class="form-label small">Hasta</label>
-                        <input id="logHasta" type="date" class="form-control">
-                    </div>
-                    <div class="col-12 col-sm-6 col-lg-2">
-                        <label for="logOrden" class="form-label small">Orden</label>
-                        <select id="logOrden" class="form-select">
-                            <option value="desc">Más recientes</option>
-                            <option value="asc">Más antiguos</option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-sm-auto">
-                        <button id="btnBuscarLogs" class="btn btn-info w-100" type="button">
-                            <i class="bi bi-search me-1" aria-hidden="true"></i>Buscar
-                        </button>
-                    </div>
-                    <div class="col-12 col-lg-auto ms-lg-auto text-lg-end">
-                        <span id="contadorLogs" class="small text-body-secondary" aria-live="polite"></span>
+        <section id="panelLogs" class="panel admin-panel d-none" aria-label="Logs del sistema">
+            <div class="admin-encabezado">
+                <div class="admin-titulo">
+                    <span class="aro aro-morado" aria-hidden="true"><i class="bi bi-bug"></i></span>
+                    <div>
+                        <h2 id="tituloLogs">Logs del sistema</h2>
+                        <div class="nota">Eventos técnicos, advertencias y errores.</div>
                     </div>
                 </div>
+                <span id="contadorLogs" class="admin-proyecto" aria-live="polite"></span>
             </div>
-
+            <div class="actividad-filtros">
+                <div class="actividad-busqueda">
+                    <label for="logTexto" class="form-label">Buscar log</label>
+                    <div class="campo-icono"><i class="bi bi-search" aria-hidden="true"></i><input id="logTexto" type="search" class="form-control" placeholder="Mensaje, origen, acción, usuario o detalle"></div>
+                </div>
+                <div>
+                    <label for="logNivel" class="form-label">Nivel</label>
+                    <select id="logNivel" class="form-select">
+                        <option value="">Todos</option>
+                        <option value="error">Error</option>
+                        <option value="warn">Advertencia</option>
+                        <option value="info">Info</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="logDesde" class="form-label">Desde</label>
+                    <input id="logDesde" type="date" class="form-control">
+                </div>
+                <div>
+                    <label for="logHasta" class="form-label">Hasta</label>
+                    <input id="logHasta" type="date" class="form-control">
+                </div>
+                <div>
+                    <label for="logOrden" class="form-label">Orden</label>
+                    <select id="logOrden" class="form-select">
+                        <option value="desc">Más recientes</option>
+                        <option value="asc">Más antiguos</option>
+                    </select>
+                </div>
+                <button id="btnBuscarLogs" class="btn admin-boton" type="button"><i class="bi bi-search me-1" aria-hidden="true"></i>Buscar</button>
+            </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="text-nowrap">
-                        <tr>
-                            <th scope="col">N°</th>
-                            <th scope="col">Fecha</th>
-                            <th scope="col">Nivel</th>
-                            <th scope="col">Origen</th>
-                            <th scope="col">Mensaje</th>
-                            <th scope="col">Detalle</th>
-                            <th scope="col">Usuario</th>
-                        </tr>
+                    <thead>
+                        <tr><th scope="col">N°</th><th scope="col">Fecha</th><th scope="col">Nivel</th><th scope="col">Origen</th><th scope="col">Mensaje</th><th scope="col">Detalle</th><th scope="col">Usuario</th></tr>
                     </thead>
                     <tbody id="cuerpoLogs">
                         <tr><td class="text-body-secondary py-4 text-center" colspan="7">Cargando logs…</td></tr>
                     </tbody>
                 </table>
             </div>
-
-            <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <span id="estadoPaginaLogs" class="small text-body-secondary" aria-live="polite"></span>
-                <div class="paginacion-actividad d-flex align-items-center gap-2"
-                    aria-label="Paginación de logs del sistema">
-                    <button id="primeraPaginaLogs" class="btn btn-sm btn-outline-info" type="button" aria-label="Primera página">&lt;&lt;</button>
-                    <button id="paginaAnteriorLogs" class="btn btn-sm btn-outline-info" type="button" aria-label="Página anterior">&lt;</button>
-                    <label class="small text-body-secondary d-flex align-items-center gap-2" for="numeroPaginaLogs">
-                        Página
-                        <input id="numeroPaginaLogs" class="form-control form-control-sm" type="number" min="1"
-                            value="1" inputmode="numeric">
+            <div class="paginacion">
+                <span id="estadoPaginaLogs" class="nota" aria-live="polite"></span>
+                <div class="paginacion-controles" role="group" aria-label="Paginación de logs del sistema">
+                    <button id="primeraPaginaLogs" class="boton-icono" type="button" aria-label="Ir a la primera página" title="Primera página"><i class="bi bi-chevron-double-left" aria-hidden="true"></i></button>
+                    <button id="paginaAnteriorLogs" class="boton-icono" type="button" aria-label="Página anterior" title="Anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                    <label class="nota" for="numeroPaginaLogs">Página
+                        <input id="numeroPaginaLogs" class="form-control" type="number" min="1" value="1" inputmode="numeric">
                         <span>de <strong id="totalPaginasLogs">1</strong></span>
                     </label>
-                    <button id="paginaSiguienteLogs" class="btn btn-sm btn-outline-info" type="button" aria-label="Página siguiente">&gt;</button>
-                    <button id="ultimaPaginaLogs" class="btn btn-sm btn-outline-info" type="button" aria-label="Última página">&gt;&gt;</button>
+                    <button id="paginaSiguienteLogs" class="boton-icono" type="button" aria-label="Página siguiente" title="Siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                    <button id="ultimaPaginaLogs" class="boton-icono" type="button" aria-label="Ir a la última página" title="Última página"><i class="bi bi-chevron-double-right" aria-hidden="true"></i></button>
                 </div>
             </div>
         </section>
     </main>
 
-    <script defer src="../js/admin/actividad.js?v=20261125-logs-sistema"></script>
+    <script defer src="../js/admin/actividad.js?v=20261130-panel"></script>
 </body>
 </html>
