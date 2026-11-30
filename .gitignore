@@ -14,13 +14,12 @@ respaldos/
 *.p12
 *.pfx
 
-# Bases, respaldos, reportes y logs: pueden contener datos reales
+# Bases, respaldos y logs: pueden contener datos reales
 *.db
 *.dump
 *.backup
 *.bak
 *.log
-reporte_midas_*.xlsx
 
 # Editor y documentos internos de arquitectura
 .vscode/
