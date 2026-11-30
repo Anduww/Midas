@@ -3,7 +3,6 @@ const token = sessionStorage.getItem("token");
 const usuario = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const ETIQUETA_ROL = { admin_super: "Admin Super", admin: "Admin", usuario: "Usuario" };
 const ETIQUETA_NIVEL = { info: "Info", warn: "Advertencia", error: "Error" };
-const CLASE_NIVEL = { info: "text-info", warn: "text-warning", error: "text-danger" };
 
 if (!token || usuario.rol !== "admin_super") {
     window.location.replace("../auth/login.html");
@@ -22,7 +21,19 @@ let tabActual = "actividad";
 
 function celda(texto) {
     const td = document.createElement("td");
-    td.textContent = (texto === null || texto === undefined || texto === "") ? "?" : texto;
+    td.textContent = (texto === null || texto === undefined || texto === "") ? "—" : texto;
+    return td;
+}
+
+// Solo presentación: fecha y, debajo, la hora
+function celdaFecha(valor) {
+    const momento = new Date(valor);
+    const td = celda(momento.toLocaleDateString("es-CO"));
+    td.className = "text-nowrap";
+    const hora = document.createElement("small");
+    hora.className = "d-block";
+    hora.textContent = momento.toLocaleTimeString("es-CO");
+    td.append(hora);
     return td;
 }
 
@@ -65,7 +76,7 @@ async function cargar() {
             headers: { Authorization: "Bearer " + token }
         });
     } catch (error) {
-        mostrarMensaje("No se pudo conectar con el servidor. ?Est? corriendo el backend (npm start)?");
+        mostrarMensaje("No se pudo conectar con el servidor. ¿Está corriendo el backend (npm start)?");
         return;
     }
     if (respuesta.status === 401 || respuesta.status === 403) {
@@ -78,7 +89,7 @@ async function cargar() {
             const error = await respuesta.json();
             if (error.mensaje) mensaje = error.mensaje;
         } catch (error) {
-            console.error("La respuesta de error del registro no contiene JSON v?lido:", error);
+            console.error("La respuesta de error del registro no contiene JSON válido:", error);
         }
         if (solicitud === solicitudActual) mostrarMensaje(mensaje);
         return;
@@ -89,7 +100,7 @@ async function cargar() {
         datosRespuesta = await respuesta.json();
     } catch (error) {
         if (solicitud === solicitudActual) {
-            mostrarMensaje("El servidor devolvi? una respuesta inv?lida. Reinicia el backend y vuelve a cargar la p?gina.");
+            mostrarMensaje("El servidor devolvió una respuesta inválida. Reinicia el backend y vuelve a cargar la página.");
         }
         return;
     }
@@ -109,7 +120,7 @@ async function cargar() {
     }
     if (!Array.isArray(datos.registros) || !Number.isInteger(datos.pagina) ||
         !Number.isInteger(datos.total_paginas) || !Number.isInteger(datos.por_pagina)) {
-        mostrarMensaje(datos.mensaje || "La respuesta del registro no tiene el formato esperado. Reinicia el backend y recarga la p?gina.");
+        mostrarMensaje(datos.mensaje || "La respuesta del registro no tiene el formato esperado. Reinicia el backend y recarga la página.");
         return;
     }
 
@@ -119,7 +130,7 @@ async function cargar() {
         datos.total + (datos.total === 1 ? " registro" : " registros") + " encontrados.";
     document.getElementById("estadoPagina").textContent =
         "Mostrando " + (datos.total ? (pagina - 1) * datos.por_pagina + 1 : 0) +
-        "?" + Math.min(pagina * datos.por_pagina, datos.total) + " de " + datos.total;
+        "–" + Math.min(pagina * datos.por_pagina, datos.total) + " de " + datos.total;
     document.getElementById("numeroPagina").value = pagina;
     document.getElementById("numeroPagina").max = totalPaginas;
     document.getElementById("totalPaginas").textContent = totalPaginas;
@@ -148,44 +159,44 @@ async function cargar() {
         persona.append(rol);
 
         const accion = celda(accionLegible(a.accion, a.entidad));
-        accion.classList.add("fw-semibold");
+        accion.classList.add("actividad-accion");
 
         const numeroRegistro = Number.isInteger(Number(a.id))
             ? Number(a.id)
             : (pagina - 1) * datos.por_pagina + i + 1;
-        tr.append(celda(numeroRegistro), celda(new Date(a.creado_en).toLocaleString("es-CO")), persona, accion, celda(detalleLegible(a)));
+        tr.append(celda(numeroRegistro), celdaFecha(a.creado_en), persona, accion, celda(detalleLegible(a)));
         cuerpo.append(tr);
     });
 }
 
 function accionLegible(accion, entidad) {
     const acciones = {
-        crear: "Cre?",
-        editar: "Edit?",
-        modificar: "Actualiz?",
-        activar: "Activ?",
-        desactivar: "Desactiv?",
-        eliminar: "Elimin?",
-        enviar: "Activ?"
+        crear: "Creó",
+        editar: "Editó",
+        modificar: "Actualizó",
+        activar: "Activó",
+        desactivar: "Desactivó",
+        eliminar: "Eliminó",
+        enviar: "Activó"
     };
     const entidades = {
         variables: "una variable",
-        calculos: "una m?trica",
+        calculos: "una métrica",
         usuarios: "una cuenta de usuario",
         perfil: "su perfil"
     };
-    return (acciones[accion] || "Realiz? un cambio en") + " " + (entidades[entidad] || "la informaci?n");
+    return (acciones[accion] || "Realizó un cambio en") + " " + (entidades[entidad] || "la información");
 }
 
 function detalleLegible(registro) {
     const nombre = (registro.detalle || "").match(/"([^"]+)"/);
-    if (nombre) return "Elemento: ?" + nombre[1] + "?.";
-    if (registro.accion === "enviar") return "La m?trica qued? activa y disponible para consulta.";
-    if (registro.accion === "desactivar") return "El elemento dej? de estar disponible y pas? al historial.";
-    if (registro.accion === "activar") return "El elemento volvi? a estar disponible.";
-    if (registro.accion === "eliminar") return "El elemento se elimin? del sistema.";
+    if (nombre) return "Elemento: «" + nombre[1] + "».";
+    if (registro.accion === "enviar") return "La métrica quedó activa y disponible para consulta.";
+    if (registro.accion === "desactivar") return "El elemento dejó de estar disponible y pasó al historial.";
+    if (registro.accion === "activar") return "El elemento volvió a estar disponible.";
+    if (registro.accion === "eliminar") return "El elemento se eliminó del sistema.";
     if (registro.accion === "editar") return "Se guardaron los cambios del elemento.";
-    if (registro.accion === "crear") return "Se agreg? un elemento nuevo.";
+    if (registro.accion === "crear") return "Se agregó un elemento nuevo.";
     return "Cambio registrado correctamente.";
 }
 
@@ -207,7 +218,7 @@ async function cargarLogs() {
             headers: { Authorization: "Bearer " + token }
         });
     } catch (error) {
-        mostrarMensajeLogs("No se pudo conectar con el servidor. ?Est? corriendo el backend (npm start)?");
+        mostrarMensajeLogs("No se pudo conectar con el servidor. ¿Está corriendo el backend (npm start)?");
         return;
     }
     if (respuesta.status === 401 || respuesta.status === 403) {
@@ -220,7 +231,7 @@ async function cargarLogs() {
             const error = await respuesta.json();
             if (error.mensaje) mensaje = error.mensaje;
         } catch (error) {
-            console.error("La respuesta de error de logs no contiene JSON v?lido:", error);
+            console.error("La respuesta de error de logs no contiene JSON válido:", error);
         }
         if (solicitud === solicitudLogsActual) mostrarMensajeLogs(mensaje);
         return;
@@ -230,7 +241,7 @@ async function cargarLogs() {
     try {
         datos = await respuesta.json();
     } catch (error) {
-        if (solicitud === solicitudLogsActual) mostrarMensajeLogs("El servidor devolvi? una respuesta inv?lida.");
+        if (solicitud === solicitudLogsActual) mostrarMensajeLogs("El servidor devolvió una respuesta inválida.");
         return;
     }
     if (solicitud !== solicitudLogsActual) return;
@@ -246,7 +257,7 @@ async function cargarLogs() {
         datos.total + (datos.total === 1 ? " log" : " logs") + " encontrados.";
     document.getElementById("estadoPaginaLogs").textContent =
         "Mostrando " + (datos.total ? (paginaLogs - 1) * datos.por_pagina + 1 : 0) +
-        "?" + Math.min(paginaLogs * datos.por_pagina, datos.total) + " de " + datos.total;
+        "–" + Math.min(paginaLogs * datos.por_pagina, datos.total) + " de " + datos.total;
     document.getElementById("numeroPaginaLogs").value = paginaLogs;
     document.getElementById("numeroPaginaLogs").max = totalPaginasLogs;
     document.getElementById("totalPaginasLogs").textContent = totalPaginasLogs;
@@ -269,8 +280,12 @@ async function cargarLogs() {
     datos.registros.forEach((log, i) => {
         const tr = document.createElement("tr");
         const numero = Number.isInteger(Number(log.id)) ? Number(log.id) : (paginaLogs - 1) * datos.por_pagina + i + 1;
-        const nivel = celda(ETIQUETA_NIVEL[log.nivel] || log.nivel || "Info");
-        nivel.className = "fw-semibold " + (CLASE_NIVEL[log.nivel] || "text-info");
+        const nivel = document.createElement("td");
+        const etiquetaNivel = document.createElement("span");
+        etiquetaNivel.className = "nivel";
+        etiquetaNivel.dataset.nivel = log.nivel || "info";
+        etiquetaNivel.textContent = ETIQUETA_NIVEL[log.nivel] || log.nivel || "Info";
+        nivel.append(etiquetaNivel);
 
         const usuarioCelda = celda(log.usuario_nombre);
         const rol = document.createElement("small");
@@ -282,7 +297,7 @@ async function cargarLogs() {
         detalle.classList.add("small");
         tr.append(
             celda(numero),
-            celda(new Date(log.creado_en).toLocaleString("es-CO")),
+            celdaFecha(log.creado_en),
             nivel,
             celda(log.origen),
             celda(log.mensaje),

@@ -150,7 +150,7 @@ function etiqueta(texto, color) {
 }
 
 function etiquetaTipoResultado(tipo) {
-    return etiqueta(tipo === "global" ? "Global" : "Ãšnica", tipo === "global" ? "primary" : "secondary");
+    return etiqueta(tipo === "global" ? "Global" : "Única", tipo === "global" ? "primary" : "secondary");
 }
 
 function codigo(texto) {
@@ -218,6 +218,7 @@ function confirmar(titulo, texto, textoBoton) {
 
         const ok = document.getElementById("btnConfirmarOk");
         ok.textContent = textoBoton || "Confirmar";
+        ok.classList.toggle("admin-boton-peligro", /^(Eliminar|Desactivar|Rechazar)/.test(textoBoton || ""));
 
         let respondido = false;
         ok.onclick = function () {
@@ -238,6 +239,7 @@ function confirmar(titulo, texto, textoBoton) {
 // Pinta el nombre y el rol en el botón de perfil (arriba a la derecha)
 function pintarQuien() {
     document.getElementById("quienNombre").textContent = usuario.nombre || "";
+    document.getElementById("quienIniciales").textContent = inicialesUsuario(usuario.nombre);
     document.getElementById("quienRol").textContent = ETIQUETA_ROL[usuario.rol] || usuario.rol || "";
 }
 pintarQuien();
@@ -334,21 +336,48 @@ let variablesDatos = [];
 let variablesCargadas = false;
 let cargaVariablesEnCurso = null;
 
+function elementoVariable(etiquetaHtml, clase, texto) {
+    const el = document.createElement(etiquetaHtml);
+    el.className = clase;
+    el.textContent = texto;
+    return el;
+}
+
+// Solo presentación: fecha y, debajo, quién lo hizo
+function fechaConAutor(valor, autor) {
+    const el = elementoVariable("div", "admin-doble", fecha(valor));
+    if (autor) el.append(elementoVariable("small", "", "por " + autor));
+    return el;
+}
+
 function pintarVariables() {
     const datos = variablesDatos;
+    const activas = datos.filter(v => v.habilitada).length;
+    const cifras = {
+        varTotalActivas: activas,
+        varTotalInactivas: datos.length - activas,
+        varTotalEnUso: datos.filter(v => v.en_uso).length,
+        cuentaVarActivas: activas,
+        cuentaVarInactivas: datos.length - activas
+    };
+    Object.entries(cifras).forEach(([id, n]) => { document.getElementById(id).textContent = n.toLocaleString("es-CO"); });
 
     const columnas = [
-        (v, i) => i + 1, // N° de fila (el id real queda en la base)
-        v => v.nombre,
+        (v, i) => elementoVariable("span", "admin-numero", i + 1), // N° de fila (el id real queda en la base)
+        v => elementoVariable("div", "admin-nombre", v.nombre),
         v => etiqueta(v.pais || v.pais_codigo || "Global", v.pais_codigo ? "info" : "secondary"),
-        v => Number(v.valor).toLocaleString("es-CO", { maximumFractionDigits: 4 }),
-        v => etiqueta(v.habilitada ? "Sí" : "No", v.habilitada ? "success" : "secondary"),
-        v => fecha(v.creado_en),
-        v => fecha(v.habilitada_en),
-        v => v.modificado_por,
-        v => v.creado_por
+        v => elementoVariable("span", "admin-valor", numeroFormateado(v.valor)),
+        v => fechaConAutor(v.creado_en, v.creado_por),
+        v => fechaConAutor(v.habilitada_en),
+        v => v.modificado_por
     ];
-    const bloqueada = v => [etiqueta("Bloqueada: la usa una métrica", "secondary")];
+    const bloqueada = () => {
+        const aviso = elementoVariable("span", "admin-bloqueada", "Bloqueada: la usa una métrica");
+        const icono = elementoVariable("i", "bi bi-lock-fill", "");
+        icono.setAttribute("aria-hidden", "true");
+        aviso.prepend(icono);
+        return [aviso];
+    };
 
     pintarTabla("tablaVarActivas", datos.filter(v => v.habilitada), columnas, v => v.en_uso ? bloqueada(v) : [
         boton("Editar", "btn-outline-light", () => abrirVariable(v)),
@@ -431,49 +460,57 @@ function crearControlUsoVariablePrisma(variable) {
 
 function pintarFuentePrisma(fuente) {
     const tarjeta = document.createElement("details");
-    tarjeta.className = "border rounded";
+    tarjeta.className = "admin-fuente";
 
     const resumen = document.createElement("summary");
-    resumen.className = "d-flex flex-wrap justify-content-between align-items-center gap-2 p-3";
-    resumen.style.cursor = "pointer";
 
     const tituloContenedor = document.createElement("div");
     const titulo = document.createElement("div");
-    titulo.className = "fw-semibold";
+    titulo.className = "admin-fuente-nombre";
     titulo.textContent = fuente.nombre;
     const descripcion = document.createElement("div");
-    descripcion.className = "small text-body-secondary";
+    descripcion.className = "nota";
     descripcion.textContent = fuente.descripcion || "";
     tituloContenedor.append(titulo, descripcion);
 
     const estado = document.createElement("div");
-    estado.className = "d-flex align-items-center gap-2";
+    estado.className = "admin-fuente-estado";
     estado.append(etiqueta(fuente.disponible ? "Disponible" : "No disponible", fuente.disponible ? "success" : "secondary"));
+    if (fuente.disponible) {
+        const total = (fuente.variables || []).length;
+        const conDato = (fuente.variables || []).filter(variable => variable.disponible).length;
+        estado.prepend(elementoVariable("span", "", conDato + " de " + total + " con dato"));
+    }
+    const flecha = elementoVariable("i", "bi bi-chevron-down admin-fuente-flecha", "");
+    flecha.setAttribute("aria-hidden", "true");
+    estado.append(flecha);
     resumen.append(tituloContenedor, estado);
     tarjeta.append(resumen);
 
     const contenido = document.createElement("div");
-    contenido.className = "px-3 pb-3 border-top";
+    contenido.className = "admin-fuente-contenido";
 
     if (!fuente.disponible) {
         const aviso = document.createElement("div");
-        aviso.className = "alert alert-secondary py-2 px-3 small mb-0 mt-3";
-        aviso.textContent = fuente.motivo || "Esta fuente no está disponible en PRISMA para este proyecto.";
+        aviso.className = "admin-aviso";
+        const icono = elementoVariable("i", "bi bi-exclamation-triangle", "");
+        icono.setAttribute("aria-hidden", "true");
+        aviso.append(icono, elementoVariable("span", "", fuente.motivo || "Esta fuente no está disponible en PRISMA para este proyecto."));
         contenido.append(aviso);
         tarjeta.append(contenido);
         return tarjeta;
     }
 
     const tablaContenedor = document.createElement("div");
-    tablaContenedor.className = "table-responsive mt-3";
+    tablaContenedor.className = "table-responsive";
     const tabla = document.createElement("table");
-    tabla.className = "table table-sm table-hover align-middle mb-0";
+    tabla.className = "table table-hover align-middle mb-0";
     tabla.innerHTML = `<thead class="text-nowrap">
         <tr>
             <th>Variable</th>
             <th>Valor calculado</th>
             <th>Registros</th>
-            <th>Uso en c?lculos</th>
+            <th>Uso en cálculos</th>
         </tr>
     </thead>`;
     const cuerpo = document.createElement("tbody");
@@ -484,18 +521,21 @@ function pintarFuentePrisma(fuente) {
 
         const celdaNombre = document.createElement("td");
         const nombre = document.createElement("div");
-        nombre.className = "fw-semibold";
+        nombre.className = "admin-nombre";
         nombre.textContent = variable.etiqueta || variable.nombre;
         celdaNombre.append(nombre);
         if (variable.descripcion) {
             const detalle = document.createElement("div");
-            detalle.className = "small text-body-secondary";
+            detalle.className = "nota ms-3 ps-1";
             detalle.textContent = variable.descripcion;
             celdaNombre.append(detalle);
         }
 
         const celdaValor = document.createElement("td");
-        celdaValor.append(estadoValorVariablePrisma(variable));
+        const valorVariable = document.createElement("span");
+        valorVariable.className = "admin-valor";
+        valorVariable.append(estadoValorVariablePrisma(variable));
+        celdaValor.append(valorVariable);
 
         const celdaRegistros = document.createElement("td");
         celdaRegistros.textContent = Number(variable.registros || 0).toLocaleString("es-CO");
@@ -525,6 +565,14 @@ function pintarFuentesPrisma(proyectoId) {
 
     const clave = String(proyectoId || "");
     const catalogo = catalogosPrismaPorProyecto.get(clave);
+    const proyecto = proyectos.find(p => String(p.id) === clave);
+    const chipProyecto = document.getElementById("proyectoVariables");
+    chipProyecto.hidden = !proyecto;
+    chipProyecto.title = proyecto ? "Proyecto elegido en Cálculos de métricas por proyecto" : "";
+    chipProyecto.lastElementChild.textContent = proyecto ? proyecto.nombre : "";
+    document.getElementById("varTotalPrisma").textContent = proyectoId && catalogo
+        ? (catalogo.fuentes || []).flatMap(fuente => fuente.variables || []).filter(variable => variable.disponible).length
+        : "—";
     if (!proyectoId || !catalogo) {
         estado.textContent = proyectos.length
             ? "Selecciona un proyecto en Cálculos de métricas por proyecto para ver sus variables."
@@ -736,7 +784,7 @@ function actualizarChipsEcuacion() {
         const base = fuente
             ? (fuente.descripcion + (fuente.disponible ? "" : " " + (fuente.motivo || "")))
             : "Selecciona una fuente para ver sus variables disponibles.";
-        ayuda.textContent = base + " Las variables personalizadas tambi?n est?n disponibles.";
+        ayuda.textContent = base + " Las variables personalizadas también están disponibles.";
     }
 
     const nodos = [];
@@ -744,7 +792,7 @@ function actualizarChipsEcuacion() {
     if (listaFuente.length) {
         nodos.push(...listaFuente.map(variable => {
             const botonChip = chip(etiquetaChipVariable(variable, false), "btn-outline-info", () => insertarEnEcuacion(variable.nombre));
-            botonChip.title = variable.nombre + (variable.etiqueta && variable.etiqueta !== variable.nombre ? " ? " + variable.etiqueta : "");
+            botonChip.title = variable.nombre + (variable.etiqueta && variable.etiqueta !== variable.nombre ? " · " + variable.etiqueta : "");
             if (variable.etiqueta && variable.etiqueta !== variable.nombre) {
                 botonChip.classList.add("text-start");
             }
@@ -754,8 +802,8 @@ function actualizarChipsEcuacion() {
         const aviso = document.createElement("div");
         aviso.className = "small text-body-secondary mb-2";
         aviso.textContent = fuente && !fuente.disponible
-            ? (fuente.motivo || "La fuente no est? disponible en PRISMA.")
-            : "No hay variables disponibles para usar en esta fuente. Revisa la selecci?n en la secci?n Variables.";
+            ? (fuente.motivo || "La fuente no está disponible en PRISMA.")
+            : "No hay variables disponibles para usar en esta fuente. Revisa la selección en la sección Variables.";
         nodos.push(aviso);
     }
 
@@ -788,11 +836,27 @@ function actualizarChipsEcuacion() {
     if (!listaFuente.length && !personalizadas.length && !sinDato.length) {
         nodos.length = 0;
         nodos.push(document.createTextNode(fuente && !fuente.disponible
-            ? (fuente.motivo || "La fuente no est? disponible en PRISMA y no hay variables personalizadas activas.")
+            ? (fuente.motivo || "La fuente no está disponible en PRISMA y no hay variables personalizadas activas.")
             : "No hay variables disponibles en esta fuente ni variables personalizadas activas."));
     }
 
     contenedor.replaceChildren(...nodos);
+}
+
+// Celdas compartidas por borradores, métricas activas e historial
+function celdaMetrica(m) {
+    const el = document.createElement("div");
+    el.append(elementoVariable("div", "admin-nombre", m.nombre));
+    if (m.descripcion) el.append(elementoVariable("div", "metrica-detalle", m.descripcion));
+    return el;
+}
+
+function celdaDestino(m, conCapa = true) {
+    const el = elementoVariable("div", "metrica-destino", "");
+    if (conCapa) el.append(etiqueta("Capa " + (m.capa || 1), "info"));
+    el.append(etiquetaTipoResultado(m.tipo_resultado));
+    if (m.grupo_global_nombre) el.append(elementoVariable("small", "", "Grupo: " + m.grupo_global_nombre));
+    return el;
 }
 
 function pintarCalculos() {
@@ -809,15 +873,16 @@ function pintarCalculos() {
         (!proy || String(m.proyecto_id) === proy) &&
         (!texto || [m.nombre, m.grupo_global_nombre].filter(Boolean).join(" ").toLowerCase().includes(texto)));
 
-    pintarTabla("tablaMetBorradores", filas.filter(m => m.estado === "borrador"), [
-        (m, i) => i + 1,
-        m => m.nombre,
+    const borradores = filas.filter(m => m.estado === "borrador");
+    const cuentaBorradores = document.getElementById("cuentaBorradores");
+    if (cuentaBorradores) cuentaBorradores.textContent = borradores.length.toLocaleString("es-CO");
+
+    pintarTabla("tablaMetBorradores", borradores, [
+        (m, i) => elementoVariable("span", "admin-numero", i + 1),
+        m => celdaMetrica(m),
         m => m.proyecto_nombre,
         m => codigo(m.ecuacion),
-        m => "Capa " + (m.capa || 1),
-        m => etiquetaTipoResultado(m.tipo_resultado),
-        m => m.grupo_global_nombre,
-        m => m.descripcion,
+        m => celdaDestino(m),
         m => m.creado_por
     ], m => [
         boton("Editar", "btn-outline-light", () => abrirMetrica(m)),
@@ -856,16 +921,16 @@ function pintarMetricasActivas() {
     document.getElementById("ultimaPaginaMetricas").disabled = paginaMetricasActivas >= totalPaginasMetricasActivas;
 
     pintarTabla("tablaMetActivas", filasFiltradas.slice(inicio, inicio + METRICAS_ACTIVAS_POR_PAGINA), [
-        (m, i) => inicio + i + 1,
-        m => m.nombre,
+        (m, i) => elementoVariable("span", "admin-numero", inicio + i + 1),
+        m => celdaMetrica(m),
         m => m.proyecto_nombre,
-        m => "Capa " + (m.capa || 1),
-        m => etiquetaTipoResultado(m.tipo_resultado),
-        m => m.grupo_global_nombre,
-        m => codigo(m.ecuacion),
-        m => m.formato === "tabla" ? "Tabla" : "Texto plano",
-        m => m.descripcion,
-        m => fecha(m.enviada_en),
+        m => celdaDestino(m),
+        m => {
+            const el = document.createElement("div");
+            el.append(codigo(m.ecuacion), elementoVariable("small", "metrica-formato", "Formato: " + (m.formato === "tabla" ? "Tabla" : "Texto plano")));
+            return el;
+        },
+        m => elementoVariable("span", "text-nowrap", fecha(m.enviada_en)),
         m => m.creado_por
     ], m => [
         boton("Desactivar", "btn-outline-danger", () => desactivarMetrica(m))
@@ -905,10 +970,11 @@ function pintarGruposGlobales() {
     if (!cuerpo) return;
     const encabezadoAcciones = cuerpo.closest("table").querySelector("thead th:last-child");
     if (encabezadoAcciones) encabezadoAcciones.hidden = !esSuper;
+    document.getElementById("cuentaGrupos").textContent = gruposGlobales.length.toLocaleString("es-CO");
     pintarTabla("tablaGruposGlobales", gruposGlobales, [
-        grupo => grupo.nombre,
+        grupo => elementoVariable("div", "admin-nombre", grupo.nombre),
         grupo => grupo.descripcion,
-        grupo => numeroEs(grupo.metricas_asignadas)
+        grupo => elementoVariable("span", "metrica-conteo", numeroEs(grupo.metricas_asignadas))
     ], grupo => [
         boton("Editar", "btn-outline-light", () => abrirGrupoGlobal(grupo)),
         boton("Eliminar", "btn-outline-danger", () => eliminarGrupoGlobal(grupo))
@@ -1339,7 +1405,7 @@ document.getElementById("btnEnviarMetrica").addEventListener("click", async func
     cargarCalculos();
 });
 
-// 6. HISTORIALES DE MÃ‰TRICAS (solo las desactivadas)
+// 6. HISTORIALES DE MÉTRICAS (solo las desactivadas)
 let historialDatos = [];
 
 function pintarHistorial() {
@@ -1350,15 +1416,14 @@ function pintarHistorial() {
         (!texto || [h.nombre, h.grupo_global_nombre, h.desactivada_por].some(x => (x || "").toLowerCase().includes(texto))) &&
         (!dia || (h.desactivada_en && new Date(h.desactivada_en).toLocaleDateString("en-CA") === dia)));
 
+    document.getElementById("cuentaHistorial").textContent = filas.length.toLocaleString("es-CO");
     pintarTabla("tablaHistorial", filas, [
-        (h, i) => i + 1,
-        h => h.nombre,
+        (h, i) => elementoVariable("span", "admin-numero", i + 1),
+        h => celdaMetrica(h),
         h => h.proyecto_nombre,
-        h => etiquetaTipoResultado(h.tipo_resultado),
-        h => h.grupo_global_nombre,
+        h => celdaDestino(h, false),
         h => codigo(h.ecuacion),
-        h => fecha(h.desactivada_en),
-        h => h.desactivada_por
+        h => fechaConAutor(h.desactivada_en, h.desactivada_por)
     ], h => [
         boton("Activar", "btn-outline-success", () => activarMetrica(h))
     ]);
@@ -1503,8 +1568,8 @@ async function cargarUsuarios() {
     pintarUsuarios();
 }
 
-document.getElementById("buscarUsuario").addEventListener("input", pintarUsuarios);
-document.getElementById("filtroEstadoUsuario").addEventListener("change", pintarUsuarios);
+document.getElementById("buscarUsuario")?.addEventListener("input", pintarUsuarios);
+document.getElementById("filtroEstadoUsuario")?.addEventListener("change", pintarUsuarios);
 document.getElementById("usRol").addEventListener("change", actualizarAyudaRolUsuario);
 
 async function activarUsuario(u) {
@@ -1588,21 +1653,23 @@ function abrirUsuario(u) {
     modal("modalUsuario").show();
 }
 
+const AYUDA_ROL = {
+    usuario: {
+        texto: "Puede consultar la información y los resultados del sistema.",
+        icono: "bi-info-circle-fill"
+    },
+    admin: {
+        texto: "Puede consultar y agregar información, variables y métricas.",
+        icono: "bi-shield-check"
+    },
+    admin_super: {
+        texto: "Tiene control completo: puede editar, administrar cuentas y eliminar registros.",
+        icono: "bi-shield-fill-check"
+    }
+};
+
 function actualizarAyudaRolUsuario() {
-    const ayuda = {
-        usuario: {
-            texto: "Puede consultar la información y los resultados del sistema.",
-            icono: "bi-info-circle-fill"
-        },
-        admin: {
-            texto: "Puede consultar y agregar información, variables y métricas.",
-            icono: "bi-shield-check"
-        },
-        admin_super: {
-            texto: "Tiene control completo: puede editar, administrar cuentas y eliminar registros.",
-            icono: "bi-shield-fill-check"
-        }
-    }[document.getElementById("usRol").value];
+    const ayuda = AYUDA_ROL[document.getElementById("usRol").value];
     document.getElementById("usRolAyuda").textContent = ayuda.texto;
     document.getElementById("iconoAyudaRol").className = "bi " + ayuda.icono;
 }
@@ -1658,9 +1725,12 @@ function actualizarResumenPerfil(datos) {
     document.getElementById("perfilResumenNombre").textContent = datos.nombre || "";
     document.getElementById("perfilResumenEmail").textContent = datos.email || "";
     document.getElementById("perfilResumenRol").textContent = ETIQUETA_ROL[datos.rol] || datos.rol || "";
+    document.getElementById("perfilResumenPermisos").textContent = AYUDA_ROL[datos.rol]?.texto || "";
+    document.getElementById("perfilIniciales").textContent = inicialesUsuario(datos.nombre);
 }
 
 function alternarMenuPerfil(enPerfil) {
+    document.body.classList.toggle("modo-perfil", !!enPerfil);
     document.querySelectorAll(".dropdown-menu .solo-super").forEach(el => {
         el.hidden = !esSuper || perfilDesdeResumen;
     });
@@ -1706,7 +1776,7 @@ document.getElementById("btnPerfil").addEventListener("click", async function ()
     document.getElementById("contenidoAdministracion").hidden = true;
     alternarMenuPerfil(true);
     panelPerfil.hidden = false;
-    panelPerfil.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.scrollTo(0, 0);
 });
 
 if (usuario.rol === "usuario" || window.location.hash === "#perfil") {
