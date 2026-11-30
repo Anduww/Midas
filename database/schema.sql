@@ -151,3 +151,72 @@ CREATE TABLE IF NOT EXISTS public.logs_sistema (
 );
 CREATE INDEX IF NOT EXISTS logs_sistema_creado_idx ON public.logs_sistema (creado_en DESC);
 CREATE INDEX IF NOT EXISTS logs_sistema_nivel_idx ON public.logs_sistema (nivel);
+
+-- ===== Datos leídos de la API de PRISMA (el backend también las crea al arrancar) =====
+CREATE TABLE IF NOT EXISTS public.prisma_iniciativa (
+    codigo               VARCHAR(40) PRIMARY KEY,
+    nombre               TEXT,
+    estado               VARCHAR(50),
+    nivel                VARCHAR(20),
+    pais                 VARCHAR(20),
+    torre                VARCHAR(40),
+    cliente              VARCHAR(40),
+    tipo                 TEXT,
+    categoria            TEXT,
+    fecha_implementacion DATE,
+    fecha_entrada        TIMESTAMPTZ,
+    ultima_modificacion  VARCHAR(40),
+    detalle              JSONB,
+    detalle_modificacion VARCHAR(40),
+    detalle_leido_en     TIMESTAMPTZ,
+    fuera_de_alcance_en  TIMESTAMPTZ,
+    motivo_salida        VARCHAR(40),
+    creado_en            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    visto_en             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE SEQUENCE IF NOT EXISTS public.prisma_proyecto_id_seq AS INTEGER START 1000000;
+ALTER TABLE public.prisma_iniciativa
+    ADD COLUMN IF NOT EXISTS proyecto_id INTEGER NOT NULL DEFAULT nextval('public.prisma_proyecto_id_seq');
+CREATE UNIQUE INDEX IF NOT EXISTS prisma_iniciativa_proyecto_uq ON public.prisma_iniciativa (proyecto_id);
+CREATE TABLE IF NOT EXISTS public.prisma_medicion (
+    id            SERIAL PRIMARY KEY,
+    codigo        VARCHAR(40) NOT NULL,
+    periodo_desde DATE NOT NULL,
+    periodo_hasta DATE NOT NULL,
+    estado_hh     VARCHAR(20),
+    hh_reales     NUMERIC(18,4),
+    datos         JSONB NOT NULL,
+    leido_en      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    no_vigente_en TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS prisma_medicion_vigente_uq
+    ON public.prisma_medicion (codigo, periodo_desde, periodo_hasta) WHERE no_vigente_en IS NULL;
+CREATE TABLE IF NOT EXISTS public.prisma_ejecucion (
+    id               BIGSERIAL PRIMARY KEY,
+    codigo           VARCHAR(40) NOT NULL,
+    dia              DATE NOT NULL,
+    fecha_ejecucion  TIMESTAMPTZ,
+    fecha_recepcion  TIMESTAMPTZ,
+    tiempo_ejecucion DOUBLE PRECISION,
+    estatus          VARCHAR(20),
+    cantidad         NUMERIC(18,4),
+    detalle          JSONB
+);
+CREATE INDEX IF NOT EXISTS prisma_ejecucion_codigo_dia_idx ON public.prisma_ejecucion (codigo, dia);
+CREATE TABLE IF NOT EXISTS public.prisma_ejecucion_lote (
+    codigo   VARCHAR(40) NOT NULL,
+    dia      DATE NOT NULL,
+    estado   VARCHAR(10) NOT NULL CHECK (estado IN ('COMPLETO', 'DEPURADO')),
+    filas    INTEGER,
+    leido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (codigo, dia)
+);
+CREATE TABLE IF NOT EXISTS public.prisma_sincronizacion (
+    id            SERIAL PRIMARY KEY,
+    inicio        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    fin           TIMESTAMPTZ,
+    estado        VARCHAR(15) NOT NULL DEFAULT 'en_curso',
+    error_codigo  VARCHAR(100),
+    error_mensaje VARCHAR(500),
+    resumen       JSONB
+);
