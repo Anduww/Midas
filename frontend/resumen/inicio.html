@@ -57,6 +57,10 @@
             opacity: .95;
         }
         .kpi-icon { font-size: 1.8rem; }
+        .regional-barra { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 7rem; }
+        .regional-barra-pista { width: 100%; height: 6px; border-radius: 4px; background: #18384c; overflow: hidden; }
+        .regional-barra-relleno { height: 100%; border-radius: 0 4px 4px 0; background: #00a9c0; }
+        .regional-registro { border: 1px solid #18384c; border-radius: .85rem; padding: .75rem 1rem; }
         .resultado-unico-card { border-color: #155166; background: linear-gradient(145deg, #0d2235, #071522); }
         .resultado-unico-valor { color: #48e1ef; overflow-wrap: anywhere; }
         .resultados-globales-card { overflow: hidden; border-color: #18384c; border-radius: .9rem; }
@@ -234,10 +238,20 @@
             </div>
         </header>
 
-        <div id="avisoEjemplo" class="alert alert-info py-2" hidden>
-            Todavía no hay métricas activas. Estos valores son ejemplos y se reemplazarán automáticamente cuando agregues tus resultados.
+        <div id="avisoSinMetricas" class="alert alert-info py-2" hidden>
+            Todavía no hay métricas activas. Los resultados aparecerán aquí cuando actives la primera.
         </div>
         <div id="avisoError" class="alert alert-danger" hidden></div>
+
+        <section class="card mb-4 resultados-globales-card" aria-labelledby="tituloTableroRegional">
+            <button class="resultados-seccion-encabezado resumen-capa-toggle" type="button" aria-label="Desplegar tablero regional" aria-expanded="false" aria-controls="contenidoTableroRegional">
+                <h2 id="tituloTableroRegional" class="h6 fw-bold mb-0">Tablero regional</h2>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </button>
+            <div id="contenidoTableroRegional" hidden>
+                <div id="tableroRegional" class="p-3"><p class="text-body-secondary mb-0">Cargando…</p></div>
+            </div>
+        </section>
 
         <section class="card mb-4 resultados-globales-card" aria-labelledby="tituloEjecucionesProyecto">
             <button class="resultados-seccion-encabezado resumen-capa-toggle" type="button" aria-label="Desplegar resumen por proyecto" aria-expanded="false" aria-controls="contenidoEjecucionesProyecto">
@@ -324,6 +338,7 @@
 
     </main>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../js/resumen/inicio.js?v=20261125-resumen-rapido-logs"></script>
+    <script src="../js/resumen/inicio.js?v=20261130-sin-ejemplos"></script>
+    <script src="../js/resumen/regional.js?v=20261130-solo-api"></script>
 </body>
 </html>
