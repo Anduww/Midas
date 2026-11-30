@@ -1,0 +1,463 @@
+// Sincronización de SOLO LECTURA: PRISMA (API) -> tablas prisma_* de MIDAS.
+// Nunca borra filas. Regla de la base: SIN llaves foráneas.
+
+const { crearClientePrisma, ambienteConfigurado, ErrorPrisma } = require("./prismaApi");
+
+const ZONA_PRISMA = "America/Santiago"; // PRISMA corta los días de ejecuciones en esta zona
+const CLAVE_BLOQUEO = 734120934;        // pg_advisory_lock: una sola sincronización entre procesos y réplicas
+const REVISAR_CADA_MS = 10 * 60 * 1000;
+const MESES_MEDICIONES = 12;            // mes actual y los 12 anteriores
+const SOLAPE_ENTRADAS_MS = 5 * 60 * 1000;
+const DIAS_RELECTURA_DETALLE = 7;
+const MARGEN_CIERRE_MS = 60 * 60 * 1000;
+
+async function prepararTablasPrisma(pool) {
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_iniciativa (
+        codigo               VARCHAR(40) PRIMARY KEY,
+        nombre               TEXT,
+        estado               VARCHAR(50),
+        nivel                VARCHAR(20),
+        pais                 VARCHAR(20),
+        torre                VARCHAR(40),
+        cliente              VARCHAR(40),
+        tipo                 TEXT,
+        categoria            TEXT,
+        fecha_implementacion DATE,
+        fecha_entrada        TIMESTAMPTZ,
+        ultima_modificacion  VARCHAR(40),
+        detalle              JSONB,
+        detalle_modificacion VARCHAR(40),
+        detalle_leido_en     TIMESTAMPTZ,
+        fuera_de_alcance_en  TIMESTAMPTZ,
+        motivo_salida        VARCHAR(40),
+        creado_en            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        visto_en             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    // Id entero con el que las métricas y variables de MIDAS se enlazan al proyecto. Empieza lejos de los ids de la copia.
+    await pool.query("CREATE SEQUENCE IF NOT EXISTS public.prisma_proyecto_id_seq AS INTEGER START 1000000");
+    await pool.query(`ALTER TABLE public.prisma_iniciativa
+        ADD COLUMN IF NOT EXISTS proyecto_id INTEGER NOT NULL DEFAULT nextval('public.prisma_proyecto_id_seq')`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS prisma_iniciativa_proyecto_uq
+        ON public.prisma_iniciativa (proyecto_id)`);
+    // Una versión reemplazada se conserva con no_vigente_en; solo hay una vigente por período
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_medicion (
+        id            SERIAL PRIMARY KEY,
+        codigo        VARCHAR(40) NOT NULL,
+        periodo_desde DATE NOT NULL,
+        periodo_hasta DATE NOT NULL,
+        estado_hh     VARCHAR(20),
+        hh_reales     NUMERIC(18,4),
+        datos         JSONB NOT NULL,
+        leido_en      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        no_vigente_en TIMESTAMPTZ
+    )`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS prisma_medicion_vigente_uq
+        ON public.prisma_medicion (codigo, periodo_desde, periodo_hasta) WHERE no_vigente_en IS NULL`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_ejecucion (
+        id               BIGSERIAL PRIMARY KEY,
+        codigo           VARCHAR(40) NOT NULL,
+        dia              DATE NOT NULL,
+        fecha_ejecucion  TIMESTAMPTZ,
+        fecha_recepcion  TIMESTAMPTZ,
+        tiempo_ejecucion DOUBLE PRECISION,
+        estatus          VARCHAR(20),
+        cantidad         NUMERIC(18,4),
+        detalle          JSONB
+    )`);
+    await pool.query("CREATE INDEX IF NOT EXISTS prisma_ejecucion_codigo_dia_idx ON public.prisma_ejecucion (codigo, dia)");
+    // Marca de lectura: un par (código, día) marcado no se vuelve a insertar. Es la idempotencia de las ejecuciones,
+    // porque PRISMA no entrega un identificador por fila.
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_ejecucion_lote (
+        codigo   VARCHAR(40) NOT NULL,
+        dia      DATE NOT NULL,
+        estado   VARCHAR(10) NOT NULL CHECK (estado IN ('COMPLETO', 'DEPURADO')),
+        filas    INTEGER,
+        leido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (codigo, dia)
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_sincronizacion (
+        id            SERIAL PRIMARY KEY,
+        inicio        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fin           TIMESTAMPTZ,
+        estado        VARCHAR(15) NOT NULL DEFAULT 'en_curso',
+        error_codigo  VARCHAR(100),
+        error_mensaje VARCHAR(500),
+        resumen       JSONB
+    )`);
+}
+
+// ---------- FECHAS ----------
+const formatoDia = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ZONA_PRISMA, year: "numeric", month: "2-digit", day: "2-digit"
+});
+const diaPrisma = instante => formatoDia.format(instante); // AAAA-MM-DD
+
+function sumarDias(dia, n) {
+    const f = new Date(dia + "T00:00:00Z");
+    f.setUTCDate(f.getUTCDate() + n);
+    return f.toISOString().slice(0, 10);
+}
+
+function primerDiaMes(dia, desplazamiento) {
+    const [anio, mes] = dia.split("-").map(Number);
+    return new Date(Date.UTC(anio, mes - 1 + desplazamiento, 1)).toISOString().slice(0, 10);
+}
+
+// Días que se leen: desde el inicio del mes anterior (retención de PRISMA) hasta el último día ya cerrado
+function diasRecuperables(ahora) {
+    const ultimo = sumarDias(diaPrisma(new Date(ahora.getTime() - MARGEN_CIERRE_MS)), -1);
+    const dias = [];
+    for (let d = primerDiaMes(diaPrisma(ahora), -1); d <= ultimo; d = sumarDias(d, 1)) dias.push(d);
+    return dias;
+}
+
+function crearSincronizacionPrisma({
+    pool,
+    crearCliente = () => crearClientePrisma(),
+    idsExistentes = async () => new Map(), // código -> id que MIDAS ya usaba para ese proyecto
+    ambiente = () => ambienteConfigurado(),
+    registrarLog = async () => {},
+    alTerminar = () => {},
+    ahora = () => new Date()
+}) {
+    async function transaccion(trabajo) {
+        const client = await pool.connect();
+        try {
+            await client.query("BEGIN");
+            const r = await trabajo(client);
+            await client.query("COMMIT");
+            return r;
+        } catch (error) {
+            await client.query("ROLLBACK").catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    // Map codigo -> fila. Lanza si la lectura no es completa y válida.
+    async function leerInventario(cliente) {
+        const mapa = new Map();
+        for (const fila of await cliente.iniciativas()) {
+            if (!fila || typeof fila.codigo !== "string" || !fila.codigo || mapa.has(fila.codigo)) {
+                throw new ErrorPrisma("RESPUESTA_INVALIDA", "El inventario trae una iniciativa sin código o repetida.");
+            }
+            mapa.set(fila.codigo, fila);
+        }
+        return mapa;
+    }
+
+    async function guardarIniciativa(client, f, conocidos, previos) {
+        // Los proyectos que MIDAS ya conocía conservan su id, para no desenlazar sus métricas
+        const idPrevio = conocidos.has(f.codigo) ? null : previos.get(f.codigo.toUpperCase()) || null;
+        await client.query(
+            `INSERT INTO public.prisma_iniciativa (codigo, nombre, estado, nivel, pais, torre, cliente, tipo, categoria,
+                fecha_implementacion, fecha_entrada, ultima_modificacion, proyecto_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+                COALESCE($13::integer, nextval('public.prisma_proyecto_id_seq')::integer))
+             ON CONFLICT (codigo) DO UPDATE SET
+                nombre = EXCLUDED.nombre, estado = EXCLUDED.estado, nivel = EXCLUDED.nivel, pais = EXCLUDED.pais,
+                torre = EXCLUDED.torre, cliente = EXCLUDED.cliente, tipo = EXCLUDED.tipo,
+                categoria = EXCLUDED.categoria, fecha_implementacion = EXCLUDED.fecha_implementacion,
+                fecha_entrada = EXCLUDED.fecha_entrada, ultima_modificacion = EXCLUDED.ultima_modificacion,
+                fuera_de_alcance_en = NULL, motivo_salida = NULL, visto_en = NOW(),
+                detalle_modificacion = CASE WHEN prisma_iniciativa.fuera_de_alcance_en IS NULL
+                    AND prisma_iniciativa.fecha_entrada IS NOT DISTINCT FROM EXCLUDED.fecha_entrada
+                    THEN prisma_iniciativa.detalle_modificacion END`, // si reingresó, se vuelve a pedir el detalle
+            [f.codigo, f.nombre, f.estado, f.nivel, f.pais, f.torre, f.cliente, f.tipo, f.categoria,
+                f.fecha_implementacion, f.fecha_entrada, f.ultima_modificacion, idPrevio]);
+    }
+
+    const codigosConocidos = async client =>
+        new Set((await client.query("SELECT codigo FROM public.prisma_iniciativa")).rows.map(r => r.codigo));
+
+    // ---------- 1. INVENTARIO ----------
+    async function reconciliar(cliente, inventario) {
+        const activas = (await pool.query(
+            "SELECT codigo FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL")).rows.map(r => r.codigo);
+        if (!inventario.size && activas.length) {
+            throw new ErrorPrisma("INVENTARIO_VACIO", "PRISMA devolvió un inventario vacío; no se marcó ninguna salida.");
+        }
+        const ausentes = activas.filter(codigo => !inventario.has(codigo));
+
+        // /salidas solo aporta la fecha y el motivo de las bajas; quién salió lo decide el inventario completo
+        const bajas = new Map();
+        if (ausentes.length) {
+            const ultima = await pool.query(
+                "SELECT MAX(inicio) - INTERVAL '5 minutes' AS desde FROM public.prisma_sincronizacion WHERE estado = 'exito'");
+            const desde = ultima.rows[0].desde || new Date(0);
+            for (const s of await cliente.salidas(desde.toISOString())) {
+                if (s.motivo === "BAJA") bajas.set(s.codigo, s.fecha); // un motivo desconocido se ignora
+            }
+        }
+
+        const previos = await idsExistentes();
+        await transaccion(async client => {
+            const conocidos = await codigosConocidos(client);
+            for (const f of inventario.values()) await guardarIniciativa(client, f, conocidos, previos);
+            for (const codigo of ausentes) {
+                await client.query(
+                    `UPDATE public.prisma_iniciativa
+                     SET fuera_de_alcance_en = COALESCE($2::timestamptz, NOW()), motivo_salida = $3 WHERE codigo = $1`,
+                    [codigo, bajas.get(codigo) || null, bajas.has(codigo) ? "BAJA" : "NO_VISIBLE"]);
+            }
+        });
+        return { visibles: inventario.size, salidas: ausentes.length };
+    }
+
+    // Lo ya procesado antes de esta lectura: código -> fecha_entrada, y el último instante de entrada
+    async function entradasVistas() {
+        const filas = (await pool.query("SELECT codigo, fecha_entrada FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL")).rows;
+        const instantes = filas.map(f => f.fecha_entrada).filter(Boolean).map(f => f.getTime());
+        return { porCodigo: new Map(filas.map(f => [f.codigo, f.fecha_entrada && f.fecha_entrada.getTime()])),
+            ultimo: instantes.length ? Math.max(...instantes) : null };
+    }
+
+    // Apoyo del inventario: se retrocede 5 minutos y se descarta por código lo ya procesado. Una iniciativa que entró
+    // mientras se leía el inventario se agrega; ninguna se da de baja por esta vía.
+    async function sincronizarEntradas(cliente, inventario, vistas) {
+        if (vistas.ultimo === null) return { omitida: "primera lectura: el inventario completo ya trae todas" };
+        const filas = await cliente.entradas(new Date(vistas.ultimo - SOLAPE_ENTRADAS_MS).toISOString());
+        const nuevas = new Map();
+        for (const f of filas) {
+            if (!f || typeof f.codigo !== "string" || !f.codigo) {
+                throw new ErrorPrisma("RESPUESTA_INVALIDA", "Las entradas traen una iniciativa sin código.");
+            }
+            // Mismo código con otra fecha de entrada es un reingreso, no un repetido
+            if (!vistas.porCodigo.has(f.codigo) || vistas.porCodigo.get(f.codigo) !== Date.parse(f.fecha_entrada)) nuevas.set(f.codigo, f);
+        }
+        const fueraDelInventario = [...nuevas.values()].filter(f => !inventario.has(f.codigo));
+        if (fueraDelInventario.length) {
+            const previos = await idsExistentes();
+            await transaccion(async client => {
+                const conocidos = await codigosConocidos(client);
+                for (const f of fueraDelInventario) await guardarIniciativa(client, f, conocidos, previos);
+            });
+            fueraDelInventario.forEach(f => inventario.set(f.codigo, f));
+        }
+        return { leidas: filas.length, nuevas: nuevas.size, agregadas: fueraDelInventario.length };
+    }
+
+    // ---------- 2. EJECUCIONES ----------
+    // Por cada día cerrado se comprueba el inventario antes y después: solo se marca lo que fue visible todo el tiempo.
+    async function sincronizarEjecuciones(cliente, inventario) {
+        const resumen = { filas: 0, lotes: 0, depurados: 0 };
+        const dias = diasRecuperables(ahora());
+        if (!dias.length) return resumen;
+        const marcados = new Set((await pool.query(
+            "SELECT codigo, dia::text AS dia FROM public.prisma_ejecucion_lote WHERE dia >= $1::date", [dias[0]]
+        )).rows.map(r => r.dia + "|" + r.codigo));
+
+        let antes = inventario;
+        for (const dia of dias) {
+            const codigos = [...antes.keys()].filter(c => !marcados.has(dia + "|" + c));
+            if (!codigos.length) continue;
+
+            const filas = [];
+            let depurado = false;
+            try {
+                if (codigos.length === antes.size) {
+                    filas.push(...await cliente.ejecuciones({ dia }));
+                } else {
+                    for (const codigo of codigos) filas.push(...await cliente.ejecuciones({ dia, iniciativa: codigo }));
+                }
+            } catch (error) {
+                if (error.codigo !== "PERIODO_DEPURADO") throw error;
+                depurado = true; // hueco conocido: no es lo mismo que "cero ejecuciones"
+            }
+
+            const despues = await leerInventario(cliente);
+            const confirmados = codigos.filter(c => despues.has(c) &&
+                despues.get(c).fecha_entrada === antes.get(c).fecha_entrada);
+            antes = despues;
+            if (!confirmados.length) continue;
+
+            const porCodigo = new Map(confirmados.map(c => [c, []]));
+            if (!depurado) filas.forEach(f => { if (porCodigo.has(f.codigo_iniciativa)) porCodigo.get(f.codigo_iniciativa).push(f); });
+
+            await transaccion(async client => {
+                for (const [codigo, propias] of porCodigo) {
+                    const marca = await client.query(
+                        `INSERT INTO public.prisma_ejecucion_lote (codigo, dia, estado, filas) VALUES ($1, $2, $3, $4)
+                         ON CONFLICT DO NOTHING RETURNING 1`,
+                        [codigo, dia, depurado ? "DEPURADO" : "COMPLETO", depurado ? null : propias.length]);
+                    if (!marca.rowCount) continue; // ya estaba leído
+                    if (depurado) { resumen.depurados++; continue; }
+                    resumen.lotes++;
+                    for (const f of propias) {
+                        await client.query(
+                            `INSERT INTO public.prisma_ejecucion (codigo, dia, fecha_ejecucion, fecha_recepcion,
+                                tiempo_ejecucion, estatus, cantidad, detalle) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+                            [codigo, dia, f.fecha_ejecucion, f.fecha_recepcion, f.tiempo_ejecucion, f.estatus_ejecucion,
+                                f.cantidad, f.detalle === null || f.detalle === undefined ? null : JSON.stringify(f.detalle)]);
+                        resumen.filas++;
+                    }
+                }
+            });
+        }
+        return resumen;
+    }
+
+    // ---------- 3. MEDICIONES ----------
+    async function sincronizarMediciones(cliente, inventario) {
+        const hoy = diaPrisma(ahora());
+        const desde = primerDiaMes(hoy, -MESES_MEDICIONES);
+        const hasta = sumarDias(primerDiaMes(hoy, 1), -1);
+        const filas = await cliente.mediciones({ desde, hasta });
+        const despues = await leerInventario(cliente);
+        const resumen = { leidas: filas.length, nuevas: 0, reemplazadas: 0, retiradas: 0 };
+
+        await transaccion(async client => {
+            const recibidas = new Set();
+            for (const f of filas) {
+                const clave = [f.codigo_iniciativa, f.periodo_desde, f.periodo_hasta];
+                recibidas.add(clave.join("|"));
+                const datos = JSON.stringify(f);
+                const actual = await client.query(
+                    `SELECT id, datos = $4::jsonb AS igual FROM public.prisma_medicion
+                     WHERE codigo = $1 AND periodo_desde = $2 AND periodo_hasta = $3 AND no_vigente_en IS NULL`,
+                    [...clave, datos]);
+                if (actual.rowCount && actual.rows[0].igual) continue;
+                if (actual.rowCount) {
+                    await client.query("UPDATE public.prisma_medicion SET no_vigente_en = NOW() WHERE id = $1", [actual.rows[0].id]);
+                    resumen.reemplazadas++;
+                } else {
+                    resumen.nuevas++;
+                }
+                await client.query(
+                    `INSERT INTO public.prisma_medicion (codigo, periodo_desde, periodo_hasta, estado_hh, hh_reales, datos)
+                     VALUES ($1,$2,$3,$4,$5,$6)`, [...clave, f.estado_hh, f.hh_reales, datos]);
+            }
+
+            // Ya no vigente en PRISMA (se conserva la fila). Solo si la iniciativa siguió visible: una baja oculta sus mediciones
+            const guardadas = await client.query(
+                `SELECT id, codigo, periodo_desde::text AS d, periodo_hasta::text AS h FROM public.prisma_medicion
+                 WHERE no_vigente_en IS NULL AND periodo_desde BETWEEN $1::date AND $2::date`, [desde, hasta]);
+            for (const g of guardadas.rows) {
+                const visible = inventario.has(g.codigo) && despues.has(g.codigo) &&
+                    inventario.get(g.codigo).fecha_entrada === despues.get(g.codigo).fecha_entrada;
+                if (!visible || recibidas.has([g.codigo, g.d, g.h].join("|"))) continue;
+                await client.query("UPDATE public.prisma_medicion SET no_vigente_en = NOW() WHERE id = $1", [g.id]);
+                resumen.retiradas++;
+            }
+        });
+        return resumen;
+    }
+
+    // ---------- 4. DETALLES ----------
+    // Se pide lo que cambió según ultima_modificacion y, por seguridad, lo que lleva 7 días sin releerse:
+    // un cambio de catálogo (nombre de un cliente o tecnología) no mueve ultima_modificacion
+    async function sincronizarDetalles(cliente, inventario) {
+        const resumen = { leidos: 0, no_encontrados: 0 };
+        const pendientes = await pool.query(
+            `SELECT codigo FROM public.prisma_iniciativa
+             WHERE fuera_de_alcance_en IS NULL AND codigo = ANY($1::text[])
+               AND (detalle IS NULL OR detalle_modificacion IS DISTINCT FROM ultima_modificacion
+                    OR detalle_leido_en < NOW() - make_interval(days => ${DIAS_RELECTURA_DETALLE}))
+             ORDER BY codigo`, [[...inventario.keys()]]);
+        for (const { codigo } of pendientes.rows) {
+            let detalle;
+            try {
+                detalle = await cliente.detalle(codigo);
+            } catch (error) {
+                if (error.codigo !== "INICIATIVA_NO_ENCONTRADA") throw error;
+                resumen.no_encontrados++; // salió entre medias: lo resuelve el próximo inventario
+                continue;
+            }
+            if (detalle.codigo !== codigo) throw new ErrorPrisma("RESPUESTA_INVALIDA", "El detalle no corresponde al código pedido.");
+            await pool.query(
+                `UPDATE public.prisma_iniciativa SET detalle = $2, detalle_modificacion = $3, detalle_leido_en = NOW()
+                 WHERE codigo = $1`, [codigo, JSON.stringify(detalle), detalle.ultima_modificacion]);
+            resumen.leidos++;
+        }
+        return resumen;
+    }
+
+    const describir = error => error instanceof ErrorPrisma
+        ? { codigo: error.codigo.slice(0, 100), mensaje: error.message.slice(0, 500), estado: error.estado, red: error.reintentable }
+        : { codigo: "ERROR_INTERNO", mensaje: "Error interno de MIDAS (" + (error.code || error.name || "error") + ").", estado: null };
+
+    async function ejecutarFases() {
+        const resumen = { ambiente: ambiente() }, errores = []; // de qué instancia vino esta lectura
+        try {
+            const cliente = crearCliente();
+            const inventario = await leerInventario(cliente);
+            const vistas = await entradasVistas();
+            resumen.inventario = await reconciliar(cliente, inventario);
+            // Una fase que falla no impide las demás; ejecuciones va antes que el resto porque PRISMA las depura
+            for (const [nombre, fase] of [["entradas", (c, i) => sincronizarEntradas(c, i, vistas)], ["ejecuciones", sincronizarEjecuciones], ["mediciones", sincronizarMediciones],
+                ["detalles", sincronizarDetalles]]) {
+                try {
+                    resumen[nombre] = await fase(cliente, inventario);
+                } catch (error) {
+                    const d = describir(error);
+                    errores.push({ ...d, fase: nombre });
+                    if (d.codigo === "ERROR_INTERNO") console.error("Sincronización PRISMA (" + nombre + "):", error.message);
+                    if (d.estado === 401 || d.estado === 403 || d.red) break; // las demás fallarían igual
+                }
+            }
+        } catch (error) {
+            const d = describir(error);
+            if (d.codigo === "ERROR_INTERNO") console.error("Sincronización PRISMA:", error.message);
+            errores.push({ ...d, fase: "inventario" });
+        }
+        return { resumen, errores };
+    }
+
+    // Corre si toca (24 h desde el inicio del último éxito; 1 h tras un fallo). Devuelve null si no le tocaba.
+    async function revisar({ forzar = false } = {}) {
+        const candado = await pool.connect();
+        let roto = null;
+        const alRomperse = error => { roto = error; };
+        candado.on("error", alRomperse);
+        let tomado = false;
+        try {
+            tomado = (await candado.query("SELECT pg_try_advisory_lock($1) AS ok", [CLAVE_BLOQUEO])).rows[0].ok;
+            if (!tomado) return null;
+            await prepararTablasPrisma(pool);
+            if (!forzar) {
+                const toca = await pool.query(
+                    `SELECT COALESCE(MAX(inicio) FILTER (WHERE estado = 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '24 hours', true)
+                        AND COALESCE(MAX(inicio) FILTER (WHERE estado <> 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '1 hour', true) AS toca
+                     FROM public.prisma_sincronizacion`, [ambiente()]);
+                if (!toca.rows[0].toca) return null;
+            }
+            // Con el candado tomado, una fila "en_curso" es de un proceso que murió
+            await pool.query("UPDATE public.prisma_sincronizacion SET estado = 'interrumpida', fin = NOW() WHERE estado = 'en_curso'");
+            const id = (await pool.query("INSERT INTO public.prisma_sincronizacion DEFAULT VALUES RETURNING id")).rows[0].id;
+
+            const { resumen, errores } = await ejecutarFases();
+            const estado = errores.length ? "error" : "exito";
+            const mensaje = errores.map(e => e.fase + ": " + e.mensaje).join(" | ").slice(0, 500) || null;
+            await pool.query(
+                `UPDATE public.prisma_sincronizacion SET fin = NOW(), estado = $2, error_codigo = $3, error_mensaje = $4, resumen = $5
+                 WHERE id = $1`, [id, estado, errores.length ? errores[0].codigo : null, mensaje, JSON.stringify(resumen)]);
+            await registrarLog({
+                nivel: errores.length ? "error" : "info", origen: "prisma", accion: "sincronizar",
+                mensaje: errores.length ? "Sincronización con PRISMA con errores: " + errores[0].codigo : "Sincronización con PRISMA completada",
+                detalle: (mensaje ? mensaje + " | " : "") + JSON.stringify(resumen)
+            });
+            alTerminar();
+            return { id, estado, errores, resumen };
+        } finally {
+            if (tomado && !roto) {
+                await candado.query("SELECT pg_advisory_unlock($1)", [CLAVE_BLOQUEO]).catch(error => { roto = error; });
+            }
+            candado.removeListener("error", alRomperse);
+            candado.release(roto || undefined);
+        }
+    }
+
+    // Apagada salvo PRISMA_SYNC_HABILITADA=true
+    function iniciar(env = process.env) {
+        if (env.PRISMA_SYNC_HABILITADA !== "true") return false;
+        const tick = () => revisar().catch(error => console.error("No se pudo revisar la sincronización con PRISMA:", error.message));
+        tick();
+        setInterval(tick, REVISAR_CADA_MS);
+        return true;
+    }
+
+    return { revisar, iniciar };
+}
+
+module.exports = { crearSincronizacionPrisma, prepararTablasPrisma, diasRecuperables, diaPrisma };
