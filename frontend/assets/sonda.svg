@@ -1,5 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 48" role="img" aria-labelledby="title">
-  <title id="title">SONDA</title>
-  <path fill="#00d9e8" d="M7 39V13a5 5 0 0 1 9.9-1l5.2 18.1V9a5 5 0 0 1 10 0v26a5 5 0 0 1-9.9 1l-5.2-18.1V39a5 5 0 0 1-10 0Z"/>
-  <text x="43" y="34" fill="#f3f6f7" font-family="Arial, Helvetica, sans-serif" font-size="29" font-weight="700" letter-spacing="-1">SONDA</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="95 75 910 280" role="img" aria-label="SONDA" fill="none">
+  <path stroke="#00f0ff" stroke-width="57" stroke-linecap="round" stroke-linejoin="round" d="M134 314V170C134 134 151 114 178 114C203 114 217 132 225 160L253 262C261 292 274 314 301 314C328 314 345 295 345 260V114"/>
+  <g stroke="#f3f6f7" stroke-width="23">
+    <path d="M543 189C537 177 525 171 511 171C493 171 481 180 481 194C481 229 541 203 541 238C541 254 528 263 510 263C494 263 483 256 477 244"/>
+    <ellipse cx="611" cy="217" rx="42" ry="46"/>
+    <path stroke-linejoin="bevel" d="M692 274V172L763 262V160"/>
+    <path d="M806 172V262H829C859 262 875 244 875 217S859 172 829 172Z"/>
+    <path stroke-linejoin="bevel" d="M899 274L942 168L985 274M914 239H970"/>
+  </g>
 </svg>
