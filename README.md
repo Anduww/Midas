@@ -1,8 +1,8 @@
 # MIDAS
 
-Aplicación web para consultar resultados por proyecto y administrar variables y métricas. El proyecto está compuesto por un frontend estático, una API en Node.js/Express y una base de datos PostgreSQL. Puede leer una réplica local de PRISMA, datos sintéticos de demostración o una base PostgreSQL autorizada configurada como solo lectura.
+Aplicación web para consultar resultados por proyecto y administrar variables y métricas. El proyecto está compuesto por un frontend estático, una API en Node.js/Express y una base de datos PostgreSQL. Puede leer una réplica local de PRISMA, datos sintéticos de demostración o una base PostgreSQL autorizada configurada como solo lectura. La integración vigente con PRISMA es por su API; la conexión directa a su base no debe usarse con datos reales.
 
-> **Estado de integraciones:** Power BI todavía no está conectado a MIDAS. La API nueva de PRISMA está en desarrollo y MIDAS aún no la consume. Este proyecto tampoco tiene una configuración Docker validada.
+> **Estado de integraciones:** Power BI todavía no está conectado a MIDAS. MIDAS puede leer la API de PRISMA (solo lectura, apagada por defecto). Este proyecto tampoco tiene una configuración Docker validada.
 
 ## Contenido
 
@@ -24,16 +24,16 @@ Aplicación web para consultar resultados por proyecto y administrar variables y
 ## Qué hace MIDAS
 
 - Permite iniciar sesión y administrar usuarios mediante los roles `admin_super`, `admin` y `usuario`.
-- Consulta los proyectos implementados y los datos disponibles de BENEFICIOS desde la conexión de PRISMA configurada.
+- Consulta los proyectos implementados y sus datos desde la API de PRISMA. Con la sincronización habilitada solo se muestra lo que devuelve la API, aunque sean cero. La copia de `PRISMA_DB_*` se lista únicamente con la sincronización apagada, y con un aviso.
 - Administra variables personalizadas y métricas por proyecto.
 - Permite revisar una métrica antes de activarla; las métricas activas aparecen en el Resumen y las desactivadas quedan en el historial.
 - Organiza métricas Globales en grupos y presenta las métricas Únicas por separado.
 - Permite asignar métricas a una de tres capas del Resumen; las de capas superiores también aparecen en las capas anteriores.
 - Muestra en la capa 3 del Resumen un indicador de horas ahorradas acumuladas por mes (todos los proyectos), con selección de mes.
-- Incluye una comparación mensual entre dos periodos (mes y año) basada en las fechas de vigencia que existan en BENEFICIOS.
+- Incluye una comparación mensual entre dos periodos (mes y año) basada en los datos leídos de la API de PRISMA.
 - Registra acciones de administración para consulta por `admin_super`.
 
-Los valores que se pueden calcular dependen de las columnas existentes en BENEFICIOS. Si falta un dato de origen o una métrica no se puede evaluar, la aplicación lo indica; no debe interpretarse un dato ausente como cero.
+Los valores que se pueden calcular dependen de los datos que entregue la API de PRISMA. Si falta un dato de origen o una métrica no se puede evaluar, la aplicación lo indica; no debe interpretarse un dato ausente como cero.
 
 ## Requisitos
 
@@ -63,7 +63,7 @@ El backend crea o actualiza al arrancar algunas estructuras auxiliares de MIDAS,
 
 ### 3. Cargar una fuente para los proyectos
 
-MIDAS necesita consultar proyectos y BENEFICIOS. Elige **una** fuente:
+Con la sincronización de la API apagada, MIDAS lista los proyectos desde una base PostgreSQL. Elige **una** fuente:
 
 - **Réplica local de PRISMA:** carga `database/export_bd_prisma_postgres.sql` en `dashboard_db`. El script reemplaza el esquema `prisma` existente: contiene `DROP SCHEMA prisma CASCADE`, por lo que **solo debe ejecutarse en una base local/de desarrollo donde se pueda reemplazar ese esquema**. No lo ejecutes sobre producción ni sobre una base que tenga información que debas conservar.
 - **Datos sintéticos de demostración:** sigue [Elegir los datos de PRISMA](#elegir-los-datos-de-prisma) para crear el esquema aislado `prisma_demo`.
@@ -178,6 +178,8 @@ Recuerda que ese archivo reemplaza el esquema `prisma`; úsalo únicamente en un
 
 ### Usar una base de PRISMA autorizada
 
+> La integración acordada con PRISMA es que MIDAS lea **solo por la API**, sin acceso a la base. Esta opción se conserva, pero no la uses con una base real de PRISMA sin acuerdo de su responsable.
+
 Solicita al responsable de PRISMA los datos de conexión y un usuario de **solo lectura**. Configura las variables `PRISMA_DB_*` en `backend/.env`, indicando el esquema correcto, y reinicia el backend. Mantén `DB_*` apuntando a la base propia de MIDAS; no intercambies por accidente las conexiones.
 
 ## Iniciar y abrir MIDAS
@@ -191,7 +193,7 @@ Set-Location .\backend
 npm start
 ```
 
-El backend escucha en `http://localhost:3000`. Deja la terminal abierta. Al inicio muestra el estado de conexión de la base de MIDAS y de PRISMA. Si aparece `SIN CONEXIÓN`, revisa la configuración antes de usar la aplicación.
+El backend escucha en `http://localhost:3000`. Deja la terminal abierta. Al inicio muestra el estado de la base de MIDAS, la sincronización, la API de PRISMA, la copia local y cuál de las dos fuentes usa MIDAS. Si aparece `SIN CONEXIÓN`, revisa la configuración antes de usar la aplicación.
 
 ### 2. Abrir el frontend
 
@@ -206,7 +208,7 @@ Cierra la pestaña del frontend y detén el backend con `Ctrl+C` en la terminal 
 1. **Iniciar sesión:** introduce el correo y la contraseña de una cuenta activa.
 2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. Los resultados Globales se consolidan por grupo; los Únicos se muestran individualmente por proyecto. En la capa 3 se muestra el acumulado mensual de horas ahorradas de todos los proyectos, con selección de mes.
 3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos, métricas y usuarios según el rol.
-4. **Variables:** consulta las variables personalizadas y las disponibles desde BENEFICIOS. Una variable usada por una métrica enviada se bloquea para proteger ese cálculo.
+4. **Variables:** consulta las variables personalizadas y las disponibles desde la API de PRISMA. Una variable usada por una métrica enviada se bloquea para proteger ese cálculo.
 5. **Grupos Globales:** crea o administra los grupos que organizan métricas Globales. Una métrica Global necesita un grupo; una Única no.
 6. **Crear una métrica:** selecciona un proyecto implementado, elige la capa, escribe la ecuación y guarda el borrador. Puedes rectificar y previsualizar la métrica antes de enviarla.
 7. **Enviar:** al enviar, el borrador pasa a activa y ya no se puede editar. Las métricas desactivadas aparecen en el historial y un `admin_super` puede reactivarlas si cumplen las validaciones.
@@ -252,7 +254,6 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `GET` | `/paises` | Consultar países de PRISMA. |
 | `GET` | `/proyectos` | Consultar proyectos Implementados. |
 | `GET` | `/variables` | Listar variables. |
-| `GET` | `/variables/beneficios?proyecto_id=ID` | Consultar valores de BENEFICIOS para un proyecto. |
 | `POST` | `/variables` | Crear variable (`admin_super`, `admin`). |
 | `PUT`, `PATCH`, `DELETE` | `/variables/:id` y subrutas | Modificar estado o eliminar (solo `admin_super`). |
 | `GET` | `/grupos-globales` | Listar grupos Globales. |
@@ -284,7 +285,41 @@ El gateway es el puente entre Power BI Service y una fuente de datos local; no e
 
 ### API de PRISMA
 
-El plan compartido describe una futura API de PRISMA para MIDAS, pero su implementación y habilitación deben confirmarse con el equipo de PRISMA. Este código todavía consulta PostgreSQL y no consume esa API. Antes de integrar se necesitarán el ambiente disponible, la documentación OpenAPI vigente y un mecanismo de acceso aprobado; no incluyas tokens en el repositorio.
+MIDAS lee cada 24 horas la API de PRISMA (`/api/v1`, solo `GET`) y guarda los datos en sus tablas `prisma_*`. Está **apagada por defecto**. Para habilitarla, agrega en `backend/.env` y reinicia el backend:
+
+```env
+PRISMA_API_BASE_URL=https://SERVIDOR_DE_PRISMA
+PRISMA_API_TOKEN=TOKEN_LECTOR
+PRISMA_SYNC_HABILITADA=true
+```
+
+- La URL sirve con o sin `/api/v1` al final. Si falta la URL o el token, el error queda en los logs del sistema y MIDAS sigue funcionando.
+- La última ejecución queda en `prisma_sincronizacion` y en los logs del sistema. Tras un error se reintenta a la hora.
+- Las ejecuciones se leen por días cerrados (hora de Santiago). Cada par código y día se guarda una sola vez (`prisma_ejecucion_lote`), porque PRISMA no entrega un identificador por ejecución.
+- Nada se borra: una iniciativa que deja de verse se marca en `fuera_de_alcance_en`.
+- Los proyectos, los países, las variables `api_*`, las horas mensuales (HH reales medidas) y la comparación mensual salen solo de estas tablas. La copia en `PRISMA_DB_*` no reemplaza a la API: con la sincronización habilitada solo sirve para que los proyectos ya conocidos conserven su id (se enlazan por código de iniciativa). Un dato faltante aparece sin valor y con su motivo, nunca como cero.
+- PRISMA solo entrega iniciativas `Implementado` **con datos reales confirmados**: la lista puede ser menor que el total de implementadas de PRISMA.
+- El detalle se vuelve a pedir cuando cambia `ultima_modificacion` y, por seguridad, cada 7 días.
+- Cada lectura guarda el ambiente (`PRISMA_API_BASE_URL`). Al cambiarlo, se vuelve a leer sin esperar 24 h y los resultados anteriores no se atribuyen al nuevo. Cada instancia necesita su propio token LECTOR.
+- `/entradas` se consulta desde la última entrada conocida menos 5 minutos, descartando por código lo ya procesado.
+- `mediciones` se consulta con `desde`/`hasta` y `ejecuciones` con `dia`. PRISMA conserva las ejecuciones solo del mes actual y el anterior: si MIDAS pasa demasiado tiempo sin sincronizar, los días depurados no se recuperan.
+
+#### Cambio de ambiente
+
+- Una dirección local (`127.0.0.1`) solo sirve en el mismo equipo, no para un servidor MIDAS remoto.
+- Si la API devuelve 0 iniciativas, revisa con el responsable de PRISMA que cumplan sus reglas de visibilidad. MIDAS no modifica PRISMA.
+- Cada instancia requiere URL HTTPS, API habilitada y un token LECTOR creado en ella.
+
+Antes de pasar a una instancia nueva:
+
+1. Guarda su URL y su token en un archivo **fuera del repositorio**, accesible solo para tu usuario. No edites `backend/.env` todavía.
+2. Prueba solo con `GET`, en un proceso aparte, sin sincronizar y sin mostrar el token.
+3. Si el certificado es interno, pide la CA corporativa en formato PEM y define `NODE_EXTRA_CA_CERTS` en la terminal **antes** de iniciar Node (ponerla en `backend/.env` no tiene efecto). Nunca desactives la verificación TLS.
+4. Con los resultados revisados y aprobados, cambia `backend/.env` y reinicia. Con la sincronización habilitada, el reinicio lee la instancia nueva de inmediato.
+
+### Pruebas
+
+Pruebas: `npm test` desde `backend`. Las de sincronización necesitan una base PostgreSQL **desechable** (las pruebas la vacían) cuyo nombre termine en `_prueba`, indicada en `MIDAS_TEST_DB_URL`; sin ella se omiten.
 
 ### Docker
 
@@ -297,7 +332,8 @@ El proyecto aún no cuenta con `Dockerfile`, `docker-compose.yml` ni configuraci
 - Usa para PRISMA una cuenta autorizada de solo lectura. No conectes una base de producción durante pruebas sin autorización y respaldo.
 - `database/export_bd_prisma_postgres.sql` elimina y recrea el esquema `prisma`: ejecútalo solo sobre una base local preparada para ello.
 - Los datos `[DEMO]` son sintéticos; no representan cifras de proyectos reales.
-- El proyecto no tiene un comando de pruebas automatizadas configurado en `backend/package.json`. Para cambios, al menos verifica sintaxis de JavaScript con `node --check`.
+- Las pruebas automatizadas se ejecutan con `npm test` desde `backend` (ver [Pruebas](#pruebas)).
+- `.gitignore` excluye `.env` y sus variantes, certificados y claves, bases, respaldos, logs, reportes `reporte_midas_*.xlsx`, `.vscode/` y `docs/architecture/`. Ignorar un archivo no retira lo que ya esté en el historial de Git.
 - La conexión del frontend usa HTTP local para desarrollo. Antes de exponer la aplicación fuera de un entorno local se deben definir HTTPS, CORS, gestión segura de secretos y controles de acceso acordes al entorno corporativo.
 
 ## Solución de problemas
@@ -328,10 +364,19 @@ Ejecuta el comando desde una terminal interactiva, después de configurar `backe
 DashboardPostgres/
 ├── backend/
 │   ├── app.js
+│   ├── prismaApi.js          # cliente GET de la API de PRISMA
+│   ├── prismaSync.js         # sincronización cada 24 h
+│   ├── prismaProyectos.js    # proyectos y fuente de datos
+│   ├── prismaVariables.js    # variables api_*
+│   ├── ecuaciones.js
+│   ├── limpiarDemo.js        # con --confirmar borra datos; revisar antes
 │   ├── crearAdmin.js
 │   ├── generarDatosDemo.js
+│   ├── test/
 │   ├── package.json
 │   └── .env                  # local, no compartir
+├── docs/
+│   └── architecture/         # diagrama MIDAS-PRISMA; local, no se sube
 ├── database/
 │   ├── schema.sql
 │   ├── export_bd_prisma_postgres.sql
@@ -364,6 +409,7 @@ Ejecuta estos comandos desde `backend`:
 |---|---|
 | `npm install` | Instala dependencias del backend. |
 | `npm start` | Inicia la API en el puerto 3000. |
+| `npm test` | Ejecuta las pruebas automatizadas. |
 | `npm run crear-usuario` | Abre el asistente interactivo para crear un usuario activo. |
 | `npm run generar-demo` | Genera el SQL de datos sintéticos en `database/prisma_demo_seed.sql`. |
 
