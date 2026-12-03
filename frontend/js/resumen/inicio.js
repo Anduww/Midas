@@ -47,9 +47,9 @@ document.getElementById("btnSalir").addEventListener("click", () => {
 });
 
 const vistas = {
-    ejecutivo: ["Resumen de resultados", "Totales de todos los proyectos. Las métricas Globales se suman por grupo; las Únicas conservan su resultado individual."],
-    resultados: ["Resultados por proyecto", "Resultados Globales agrupados por grupo y resultados Únicos mostrados individualmente."],
-    proyectos: ["Resumen por proyecto", "Todas las métricas activas de cada proyecto."]
+    ejecutivo: ["Ahorro global", "Consolida el ahorro de todas las iniciativas de automatización: el total generado por el conjunto."],
+    resultados: ["Ahorro por iniciativa", "Consolida el ahorro de todas las ejecuciones de cada iniciativa: el total acumulado por iniciativa."],
+    proyectos: ["Ahorro por ejecución", "Detalla el ahorro de cada ejecución: tiempo de ejecución, tiempo que tomaría hacerlo a mano y ahorro obtenido."]
 };
 
 function mostrarVista() {
@@ -263,7 +263,7 @@ function agruparMetricasGlobales(metricas) {
     }).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
-// Capa 3: una tarjeta por grupo Global (suma) y una por métrica Única (sin sumar)
+// Ahorro global: una tarjeta por grupo Global (suma) y una por métrica Única (sin sumar)
 function pintarTotalesGlobales(globales, unicas) {
     const pista = document.getElementById("resultadosGlobalesTotales");
     pista.replaceChildren();
@@ -279,7 +279,7 @@ function pintarTotalesGlobales(globales, unicas) {
         }))
     ];
     if (!tarjetas.length) {
-        pista.append(crear("p", "vacio", "No hay métricas de la capa 3 para mostrar."));
+        pista.append(crear("p", "vacio", "No hay métricas de ahorro global para mostrar."));
         return;
     }
     tarjetas.forEach(datos => {
@@ -300,7 +300,7 @@ function pintarTotalesGlobales(globales, unicas) {
     });
 }
 
-// Capa 3 por proyecto: suma las mismas métricas Globales que los totales
+// Ahorro global por proyecto: suma las mismas métricas Globales que los totales
 function pintarTablaProyectos(metricas) {
     const marco = document.getElementById("tablaProyectos");
     marco.replaceChildren();
@@ -315,7 +315,7 @@ function pintarTablaProyectos(metricas) {
     }).filter(fila => fila.ejecuciones !== null || fila.horas !== null || fila.ahorro !== null)
         .sort((a, b) => (b.ejecuciones ?? -1) - (a.ejecuciones ?? -1));
     if (!filas.length) {
-        marco.append(crear("p", "vacio", "No hay métricas Globales de ejecuciones, horas o ahorro en la capa 3."));
+        marco.append(crear("p", "vacio", "No hay métricas Globales de ejecuciones, horas o ahorro en el ahorro global."));
         return;
     }
     const tabla = crear("table", "tabla-proyectos");
@@ -589,12 +589,14 @@ function actualizarIndicadores(metricas, proyectosPrisma, horasAcumuladas) {
     const totales = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
     const encontrados = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
     const sinValor = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
-    const metricasCapaUno = metricas.filter(metrica => Number(metrica.capa || 1) >= 1);
-    const metricasCapaDos = metricas.filter(metrica => Number(metrica.capa || 1) >= 2);
-    const metricasCapaTres = metricas.filter(metrica => Number(metrica.capa || 1) >= 3);
-    const globales = agruparMetricasGlobales(metricasCapaTres);
+    // Cada métrica se muestra solo en el nivel al que se asignó, para no repetir datos entre vistas
+    const delNivel = nivel => metricas.filter(metrica => Number(metrica.capa || 1) === nivel);
+    const metricasPorEjecucion = delNivel(1);
+    const metricasPorIniciativa = delNivel(2);
+    const metricasGlobales = delNivel(3);
+    const globales = agruparMetricasGlobales(metricasGlobales);
 
-    metricasCapaTres.filter(metrica => metrica.tipo_resultado === "global").forEach(metrica => {
+    metricasGlobales.filter(metrica => metrica.tipo_resultado === "global").forEach(metrica => {
         const categoria = categoriaDeMetrica(metrica);
         if (!categoria) return;
         const valor = valorDe(metrica);
@@ -621,13 +623,13 @@ function actualizarIndicadores(metricas, proyectosPrisma, horasAcumuladas) {
     document.getElementById("kpiProyectos").textContent = formatoNumero(proyectosPrisma);
     document.getElementById("kpiMetricas").textContent = formatoNumero(metricas.length);
     const sinDato = metricas.filter(metrica => valorDe(metrica) === null).length;
-    document.getElementById("notaMetricas").textContent = sinDato ? sinDato + " sin dato" : "En las 3 capas";
+    document.getElementById("notaMetricas").textContent = sinDato ? sinDato + " sin dato" : "En los 3 niveles de ahorro";
 
-    pintarResultadosPorProyecto(metricasCapaUno, "resultadosCapaUno");
-    pintarResultadosPorProyecto(metricasCapaDos);
-    pintarTotalesGlobales(globales, metricasCapaTres.filter(metrica => metrica.tipo_resultado !== "global"));
-    pintarTablaProyectos(metricasCapaTres);
-    pintarGraficaGlobales(metricasCapaTres);
+    pintarResultadosPorProyecto(metricasPorEjecucion, "resultadosPorEjecucion");
+    pintarResultadosPorProyecto(metricasPorIniciativa);
+    pintarTotalesGlobales(globales, metricasGlobales.filter(metrica => metrica.tipo_resultado !== "global"));
+    pintarTablaProyectos(metricasGlobales);
+    pintarGraficaGlobales(metricasGlobales);
     if (horasAcumuladas !== undefined) pintarHorasAhorradasAcumuladas(horasAcumuladas);
     actualizarCarruseles();
 }

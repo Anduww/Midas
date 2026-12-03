@@ -1,4 +1,4 @@
-/* Resumen de resultados: vista ejecutiva (capa 3) y vistas por proyecto (capas 1 y 2) */
+/* Resumen de resultados: ahorro global, ahorro por iniciativa y ahorro por ejecución */
 /* Carruseles */
 .carrusel { display: grid; gap: .45rem; }
 .carrusel-controles { display: flex; align-items: center; justify-content: center; gap: .6rem; }
@@ -67,7 +67,7 @@
 .indicador-valor { color: #f5fbff; font-size: 1.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .indicador .nota { font-size: .72rem; line-height: 1.25; }
 
-/* Capas 1 y 2 */
+/* Ahorro por iniciativa y por ejecución */
 .proyectos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .85rem; align-items: start; }
 .proyecto { padding: 1rem; }
 .proyecto-encabezado { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }

@@ -851,9 +851,11 @@ function celdaMetrica(m) {
     return el;
 }
 
-function celdaDestino(m, conCapa = true) {
+const nivelesAhorro = { 1: "Ahorro por ejecución", 2: "Ahorro por iniciativa", 3: "Ahorro global" };
+
+function celdaDestino(m, conNivel = true) {
     const el = elementoVariable("div", "metrica-destino", "");
-    if (conCapa) el.append(etiqueta("Capa " + (m.capa || 1), "info"));
+    if (conNivel) el.append(etiqueta(nivelesAhorro[m.capa] || nivelesAhorro[1], "info"));
     el.append(etiquetaTipoResultado(m.tipo_resultado));
     if (m.grupo_global_nombre) el.append(elementoVariable("small", "", "Grupo: " + m.grupo_global_nombre));
     return el;

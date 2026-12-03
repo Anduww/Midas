@@ -968,7 +968,7 @@ async function datosMetrica(body) {
         return { error: "Elige si el resultado de la métrica será Global o Único" };
     }
     if (!Number.isInteger(capa) || capa < 1 || capa > 3) {
-        return { error: "Elige una capa válida entre 1 y 3" };
+        return { error: "Elige un nivel de ahorro válido: por ejecución, por iniciativa o global" };
     }
     if (tipoResultado === "global" && grupoGlobal === null) {
         return { error: "Asigna la métrica Global a un grupo" };

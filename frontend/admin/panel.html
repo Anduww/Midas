@@ -434,12 +434,13 @@
                                     <h3 class="metrica-bloque-titulo"><i class="bi bi-layers" aria-hidden="true"></i>Dónde y cómo se muestra</h3>
                                     <div class="metrica-campos">
                                         <div>
-                                            <label for="metCapa" class="form-label">Capa del resumen</label>
-                                            <select id="metCapa" class="form-select" required>
-                                                <option value="1">Capa 1</option>
-                                                <option value="2">Capa 2</option>
-                                                <option value="3">Capa 3</option>
+                                            <label for="metCapa" class="form-label">Nivel de ahorro</label>
+                                            <select id="metCapa" class="form-select" required aria-describedby="ayudaNivelAhorro">
+                                                <option value="1">Ahorro por ejecución</option>
+                                                <option value="2">Ahorro por iniciativa</option>
+                                                <option value="3">Ahorro global</option>
                                             </select>
+                                            <div id="ayudaNivelAhorro" class="form-text">Por ejecución: detalle de cada ejecución. Por iniciativa: acumulado de cada iniciativa. Global: total de todas las iniciativas.</div>
                                         </div>
                                         <div>
                                             <label for="metTipoResultado" class="form-label">Tipo de resultado</label>
@@ -830,6 +831,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../js/toast.js"></script>
-    <script src="../js/admin/panel.js?v=20261130-barra"></script>
+    <script src="../js/admin/panel.js?v=20261203-niveles"></script>
 </body>
 </html>

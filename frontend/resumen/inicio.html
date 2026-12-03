@@ -38,9 +38,9 @@
                 <img src="../assets/midas-horizontal.svg?v=20261130-logo" alt="MIDAS" width="159" height="32">
             </a>
             <nav class="lateral-nav" aria-label="Secciones del resumen">
-                <a class="lateral-enlace" href="#ejecutivo" data-vista="ejecutivo"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Resumen ejecutivo<small>Capa 3 · Totales</small></span></a>
-                <a class="lateral-enlace" href="#resultados" data-vista="resultados"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Resultados por proyecto<small>Capa 2</small></span></a>
-                <a class="lateral-enlace" href="#proyectos" data-vista="proyectos"><i class="bi bi-folder2-open" aria-hidden="true"></i><span>Resumen por proyecto<small>Capa 1</small></span></a>
+                <a class="lateral-enlace" href="#ejecutivo" data-vista="ejecutivo"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Ahorro global<small>Todas las iniciativas</small></span></a>
+                <a class="lateral-enlace" href="#resultados" data-vista="resultados"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Ahorro por iniciativa<small>Acumulado de cada iniciativa</small></span></a>
+                <a class="lateral-enlace" href="#proyectos" data-vista="proyectos"><i class="bi bi-folder2-open" aria-hidden="true"></i><span>Ahorro por ejecución<small>Detalle de cada ejecución</small></span></a>
                 <a id="btnPanelAdministracion" class="lateral-enlace lateral-enlace-panel" href="../admin/panel.html"><i class="bi bi-sliders2" aria-hidden="true"></i><span>Panel de administración</span></a>
             </nav>
             <div class="lateral-pie">
@@ -77,7 +77,7 @@
             </div>
             <div id="avisoError" class="alert alert-danger" hidden></div>
 
-            <!-- Capa 3 -->
+            <!-- Ahorro global -->
             <section id="vista-ejecutivo" class="vista" aria-labelledby="tituloVista" hidden>
                 <div class="panel heroe">
                     <svg class="heroe-ondas" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
@@ -99,7 +99,7 @@
                     </div>
                 </div>
 
-                <div class="carrusel" data-carrusel="metricas" data-intervalo="7000" role="group" aria-label="Métricas de la capa 3">
+                <div class="carrusel" data-carrusel="metricas" data-intervalo="7000" role="group" aria-label="Métricas del ahorro global">
                     <div id="resultadosGlobalesTotales" class="carrusel-pista" tabindex="0" role="group" aria-label="Métricas; desliza para ver más"></div>
                     <div class="carrusel-controles">
                         <button type="button" class="boton-icono" data-mover="-1" aria-label="Ver métricas anteriores"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
@@ -112,7 +112,7 @@
                     <section class="panel panel-columna" aria-labelledby="tituloTablaProyectos">
                         <h2 id="tituloTablaProyectos" class="panel-titulo">Estadísticas de ejecuciones</h2>
                         <div id="tablaProyectos" class="tabla-marco" tabindex="0" role="group" aria-labelledby="tituloTablaProyectos"></div>
-                        <a class="panel-enlace" href="#proyectos">Ver todos los proyectos <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                        <a class="panel-enlace" href="#proyectos">Ver ahorro por ejecución <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
                     </section>
                     <section class="panel panel-columna" data-carrusel="graficas" data-intervalo="10000" aria-labelledby="tituloGraficas">
                         <div class="panel-encabezado">
@@ -124,7 +124,7 @@
                         </div>
                         <div id="graficaMetricasGlobales" class="carrusel-pista carrusel-pista-completa" tabindex="0" role="group" aria-label="Gráficas por métrica; desliza para ver más"></div>
                         <div class="carrusel-puntos" aria-hidden="true"></div>
-                        <a class="panel-enlace" href="#resultados">Ver todos los resultados <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                        <a class="panel-enlace" href="#resultados">Ver ahorro por iniciativa <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
                     </section>
                 </div>
 
@@ -137,18 +137,18 @@
                 </div>
             </section>
 
-            <!-- Capa 2 -->
+            <!-- Ahorro por iniciativa -->
             <section id="vista-resultados" class="vista" aria-labelledby="tituloVista" hidden>
                 <div id="resultadosPorProyecto" class="proyectos-grid"></div>
             </section>
 
-            <!-- Capa 1 -->
+            <!-- Ahorro por ejecución -->
             <section id="vista-proyectos" class="vista" aria-labelledby="tituloVista" hidden>
-                <div id="resultadosCapaUno" class="proyectos-grid"></div>
+                <div id="resultadosPorEjecucion" class="proyectos-grid"></div>
             </section>
         </main>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../js/resumen/inicio.js?v=20261130-barra"></script>
+    <script src="../js/resumen/inicio.js?v=20261203-niveles"></script>
 </body>
 </html>
