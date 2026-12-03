@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="../js/tema.js?v=20261203-tema2"></script>
     <script>
         document.documentElement.style.visibility = "hidden";
     </script>
-    <script src="../js/auth/guard.js?v=20261105-guard-global"></script>
+    <script src="../js/auth/guard.js?v=20261203-sesion"></script>
     <title>MIDAS · Resumen</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -14,20 +15,21 @@
     <link href="../css/buttons.css" rel="stylesheet">
     <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
     <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
-    <link href="../css/resumen.css?v=20261130-perfil" rel="stylesheet">
+    <link href="../css/resumen.css?v=20261203-ejecuciones" rel="stylesheet">
     <script>
         if (sessionStorage.getItem("midas.transicionInicio") === "1") {
             document.documentElement.classList.add("transicion-entrada");
             sessionStorage.removeItem("midas.transicionInicio");
         }
     </script>
+    <link href="../css/tema-claro.css?v=20261203-ejecuciones" rel="stylesheet">
 </head>
 <body>
     <div class="transicion-sonda" role="status" aria-live="polite">
         <div class="transicion-sonda-contenido">
             <img class="transicion-sonda-logo" src="../assets/sonda.svg?v=20261130-sonda" alt="SONDA">
-            <div id="transicionInicioTitulo" class="transicion-sonda-titulo">Bienvenido a MIDAS</div>
-            <div id="transicionInicioMensaje" class="transicion-sonda-mensaje">Cargando tus resultados</div>
+            <div id="transicionInicioTitulo" class="transicion-sonda-titulo" data-i18n="transBienvenido">Bienvenido a MIDAS</div>
+            <div id="transicionInicioMensaje" class="transicion-sonda-mensaje" data-i18n="transCargando">Cargando tus resultados</div>
             <div class="transicion-sonda-progreso" aria-hidden="true"></div>
         </div>
     </div>
@@ -35,13 +37,13 @@
     <div class="tablero contenido-resumen">
         <aside class="lateral">
             <a href="inicio.html" class="lateral-marca">
-                <img src="../assets/midas-horizontal.svg?v=20261130-logo" alt="MIDAS" width="159" height="32">
+                <img src="../assets/midas-horizontal.svg?v=20261203-logo2" alt="MIDAS" width="159" height="32">
             </a>
-            <nav class="lateral-nav" aria-label="Secciones del resumen">
-                <a class="lateral-enlace" href="#ejecutivo" data-vista="ejecutivo"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span>Ahorro global<small>Todas las iniciativas</small></span></a>
-                <a class="lateral-enlace" href="#resultados" data-vista="resultados"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Ahorro por iniciativa<small>Acumulado de cada iniciativa</small></span></a>
-                <a class="lateral-enlace" href="#proyectos" data-vista="proyectos"><i class="bi bi-folder2-open" aria-hidden="true"></i><span>Ahorro por ejecución<small>Detalle de cada ejecución</small></span></a>
-                <a id="btnPanelAdministracion" class="lateral-enlace lateral-enlace-panel" href="../admin/panel.html"><i class="bi bi-sliders2" aria-hidden="true"></i><span>Panel de administración</span></a>
+            <nav class="lateral-nav" data-i18n-aria="navSecciones" aria-label="Secciones del resumen">
+                <a class="lateral-enlace" href="#ejecutivo" data-vista="ejecutivo"><i class="bi bi-globe-americas" aria-hidden="true"></i><span><span data-i18n="navGlobal">Detalle global</span><small data-i18n="navGlobalSub">Todas las iniciativas</small></span></a>
+                <a class="lateral-enlace" href="#resultados" data-vista="resultados"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span><span data-i18n="navIniciativa">Detalle por iniciativa</span><small data-i18n="navIniciativaSub">Acumulado de cada iniciativa</small></span></a>
+                <a class="lateral-enlace" href="#ejecuciones" data-vista="ejecuciones"><i class="bi bi-play-circle" aria-hidden="true"></i><span><span data-i18n="navEjecucion">Detalle por ejecución</span><small data-i18n="navEjecucionSub">Ejecuciones recibidas de PRISMA</small></span></a>
+                <a id="btnPanelAdministracion" class="lateral-enlace lateral-enlace-panel" href="../admin/panel.html"><i class="bi bi-sliders2" aria-hidden="true"></i><span data-i18n="navPanel">Panel de administración</span></a>
             </nav>
             <div class="lateral-pie">
                 <div class="lateral-estado">
@@ -54,101 +56,222 @@
         <main class="principal">
             <header class="encabezado">
                 <div>
-                    <h1 id="tituloVista">Resumen de resultados</h1>
+                    <h1 id="tituloVista">Detalle global</h1>
                     <p id="subtituloVista"></p>
                 </div>
-                <div class="dropdown">
-                    <button type="button" class="btn boton-barra boton-cuenta"
-                            data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menú de perfil">
-                        <span id="inicialesUsuario" class="boton-cuenta-iniciales" aria-hidden="true"></span>
-                        <span class="boton-cuenta-texto d-none d-sm-block"><strong id="nombreUsuario"></strong><small id="rolUsuario"></small></span>
-                        <i class="bi bi-chevron-down boton-cuenta-flecha" aria-hidden="true"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow menu-cuenta">
-                        <li><a href="../admin/panel.html?volver=resumen#perfil" class="dropdown-item"><i class="bi bi-person-gear me-2"></i>Mi perfil</a></li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li><button id="btnSalir" type="button" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Cerrar sesión</button></li>
-                    </ul>
+                <div class="encabezado-acciones">
+                    <label class="selector-barra">
+                        <i class="bi bi-translate" aria-hidden="true"></i>
+                        <span class="visually-hidden" data-i18n="idioma">Idioma</span>
+                        <select id="selectorIdioma" class="form-select form-select-sm">
+                            <option value="es">Español</option>
+                            <option value="en">English</option>
+                            <option value="pt">Português</option>
+                        </select>
+                    </label>
+                    <div class="dropdown">
+                        <button type="button" id="botonMoneda" class="selector-barra boton-moneda"
+                                data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-haspopup="true">
+                            <i class="bi bi-currency-exchange" aria-hidden="true"></i>
+                            <span class="visually-hidden" data-i18n="moneda">Moneda</span>
+                            <span class="boton-moneda-texto"><strong id="textoMoneda">USD</strong><small id="textoTasa"></small></span>
+                            <i class="bi bi-chevron-down boton-cuenta-flecha" aria-hidden="true"></i>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end shadow panel-tasas">
+                            <!-- Elegir moneda: cada una con su valor frente a la moneda base -->
+                            <div>
+                                <p class="panel-tasas-base"><i class="bi bi-coin" aria-hidden="true"></i><span id="textoMonedaBase"></span></p>
+                                <div id="listaMonedas" class="panel-tasas-lista" role="listbox" data-i18n-aria="moneda" aria-label="Moneda"></div>
+                                <a href="tipos-cambio.html" id="btnEditarTasas" class="panel-tasas-accion" hidden>
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i><span data-i18n="editarTasas">Editar tipos de cambio</span><i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
+                                </a>
+                                <p id="notaSoloAdmin" class="nota panel-tasas-nota" data-i18n="ayudaMonedasVer" hidden></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="dropdown">
+                        <button type="button" class="btn boton-barra boton-cuenta"
+                                data-bs-toggle="dropdown" aria-expanded="false" data-i18n-aria="menuPerfil" aria-label="Menú de perfil">
+                            <span id="inicialesUsuario" class="boton-cuenta-iniciales" aria-hidden="true"></span>
+                            <span class="boton-cuenta-texto d-none d-sm-block"><strong id="nombreUsuario"></strong><small id="rolUsuario"></small></span>
+                            <i class="bi bi-chevron-down boton-cuenta-flecha" aria-hidden="true"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow menu-cuenta">
+                            <li><a href="../admin/panel.html?volver=resumen#perfil" class="dropdown-item"><i class="bi bi-person-gear me-2"></i><span data-i18n="miPerfil">Mi perfil</span></a></li>
+                            <li><button type="button" class="dropdown-item" data-cambiar-tema aria-pressed="false"><i class="bi bi-sun me-2" aria-hidden="true"></i><span data-tema-texto>Tema claro</span></button></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><button id="btnSalir" type="button" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i><span data-i18n="cerrarSesion">Cerrar sesión</span></button></li>
+                        </ul>
+                    </div>
                 </div>
             </header>
 
-            <div id="avisoSinMetricas" class="alert alert-info py-2" hidden>
+            <div id="avisoSinMetricas" class="alert alert-info py-2" data-i18n="sinMetricas" hidden>
                 Todavía no hay métricas activas. Los resultados aparecerán aquí cuando actives la primera.
             </div>
             <div id="avisoError" class="alert alert-danger" hidden></div>
 
-            <!-- Ahorro global -->
+            <!-- Detalle global -->
             <section id="vista-ejecutivo" class="vista" aria-labelledby="tituloVista" hidden>
-                <div class="panel heroe">
+                <section class="panel ahorro-heroe" aria-labelledby="tituloAhorro">
                     <svg class="heroe-ondas" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
                         <path d="M0 130C120 150 190 40 320 70S500 130 600 30"/><path d="M0 142C130 158 200 58 330 84S505 138 600 46"/>
                         <path d="M0 152C140 166 210 76 340 98S510 146 600 62"/><path d="M0 118C110 142 180 22 310 56S495 122 600 14"/>
                     </svg>
-                    <div class="heroe-principal">
-                        <span class="aro aro-grande" aria-hidden="true"><i class="bi bi-cash-coin"></i></span>
-                        <div class="heroe-texto">
-                            <div class="etiqueta">Ahorro neto acumulado (US$)</div>
-                            <div id="kpiAhorro" class="heroe-valor">—</div>
-                            <div id="notaAhorro" class="nota"></div>
-                        </div>
+                    <h2 id="tituloAhorro" class="ahorro-titulo" data-i18n="ahorroTitulo">Ahorro por automatización</h2>
+                    <div class="ahorro-total" role="group" data-i18n-aria="ahorroEtiqueta" aria-label="Ahorro neto acumulado">
+                        <span id="kpiAhorro">—</span>
                     </div>
-                    <div class="heroe-caja">
-                        <div class="etiqueta">Horas ahorradas acumuladas</div>
-                        <div id="graficaHorasAhorradasAcumuladas"></div>
-                        <div id="controlHorasAcumuladasMes"></div>
+                    <div class="ahorro-notas">
+                        <span id="inicioContador" class="nota"></span>
+                        <span id="notaAhorro" class="nota"></span>
                     </div>
+                    <div class="ahorro-ritmos" role="group" data-i18n-aria="ritmosAria" aria-label="Ritmo de ahorro">
+                        <article class="ritmo ritmo-cian"><i class="bi bi-stopwatch" aria-hidden="true"></i><div><strong id="ritmoSegundo">—</strong><span data-i18n="porSegundo">por segundo</span></div></article>
+                        <article class="ritmo ritmo-morado"><i class="bi bi-hourglass-split" aria-hidden="true"></i><div><strong id="ritmoMinuto">—</strong><span data-i18n="porMinuto">por minuto</span></div></article>
+                        <article class="ritmo ritmo-azul"><i class="bi bi-clock" aria-hidden="true"></i><div><strong id="ritmoHora">—</strong><span data-i18n="porHora">por hora</span></div></article>
+                        <article class="ritmo ritmo-verde"><i class="bi bi-calendar3" aria-hidden="true"></i><div><strong id="ritmoDia">—</strong><span data-i18n="porDia">por día</span></div></article>
+                        <article class="ritmo ritmo-cian"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i><div><strong id="ritmoMes">—</strong><span data-i18n="promedioMensual">promedio mensual</span></div></article>
+                    </div>
+                    <p class="nota ahorro-pie"><span data-i18n="notaRitmos"></span> <span id="notaTasaCambio"></span></p>
+                </section>
+
+                <section class="panel mes-bloque" aria-labelledby="tituloMes">
+                    <div class="mes-encabezado">
+                        <h2 id="tituloMes">—</h2>
+                        <label class="mes-selector">
+                            <i class="bi bi-calendar-event" aria-hidden="true"></i>
+                            <span class="visually-hidden" data-i18n="mesAria">Mes a consultar</span>
+                            <select id="selectorMes" class="form-select form-select-sm"></select>
+                        </label>
+                    </div>
+                    <div class="mes-tarjetas">
+                        <article class="mes-tarjeta mes-tarjeta-ahorro" data-categoria="ahorro"><i class="bi bi-cash-coin" aria-hidden="true"></i><div class="etiqueta" data-i18n="mesAhorro">Ahorro neto del mes</div><strong class="mes-valor">—</strong><span class="mes-nota nota"></span></article>
+                        <article class="mes-tarjeta" data-categoria="ejecuciones"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i><div class="etiqueta" data-i18n="mesEjecuciones">Ejecuciones del mes</div><strong class="mes-valor">—</strong><span class="mes-nota nota"></span></article>
+                        <article class="mes-tarjeta mes-tarjeta-horas" data-categoria="horas"><i class="bi bi-clock-history" aria-hidden="true"></i><div class="etiqueta" data-i18n="mesHoras">Horas hombre ahorradas</div><strong class="mes-valor">—</strong><span class="mes-nota nota"></span></article>
+                        <article class="mes-tarjeta mes-tarjeta-playbooks" data-categoria="playbooks"><i class="bi bi-diagram-3" aria-hidden="true"></i><div class="etiqueta" data-i18n="mesPlaybooks">Playbooks ejecutados</div><strong class="mes-valor">—</strong><span class="mes-nota nota"></span></article>
+                    </div>
+                    <p id="estadoMes" class="nota mes-pie"></p>
+                </section>
+
+                <h2 class="seccion-titulo" data-i18n="tituloAcumulados">Totales acumulados</h2>
+                <div class="indicadores" role="group" data-i18n-aria="indicadoresAria" aria-label="Indicadores totales de todos los proyectos">
+                    <article class="panel indicador"><span class="aro" aria-hidden="true"><i class="bi bi-robot"></i></span><div><div class="etiqueta" data-i18n="kpiAutomatizaciones">Automatizaciones</div><div id="kpiProyectos" class="indicador-valor">—</div><div class="nota" data-i18n="proyectosImplementados">Proyectos implementados</div></div></article>
+                    <article class="panel indicador"><span class="aro" aria-hidden="true"><i class="bi bi-play"></i></span><div><div class="etiqueta" data-i18n="ejecucionesTotales">Ejecuciones totales</div><div id="kpiEjecuciones" class="indicador-valor">—</div><div id="notaEjecuciones" class="nota"></div></div></article>
+                    <article class="panel indicador"><span class="aro aro-morado" aria-hidden="true"><i class="bi bi-diagram-3"></i></span><div><div class="etiqueta" data-i18n="playbooksEjecutados">Playbooks ejecutados</div><div id="kpiPlaybooks" class="indicador-valor">—</div><div id="notaPlaybooks" class="nota"></div></div></article>
+                    <article class="panel indicador"><span class="aro aro-verde" aria-hidden="true"><i class="bi bi-clock-history"></i></span><div><div class="etiqueta" data-i18n="horasAhorradas">Horas hombre ahorradas</div><div id="kpiHoras" class="indicador-valor">—</div><div id="notaHoras" class="nota"></div></div></article>
+                    <article class="panel indicador"><span class="aro" aria-hidden="true"><i class="bi bi-check2-circle"></i></span><div><div class="etiqueta" data-i18n="metricasActivas">Métricas activas</div><div id="kpiMetricas" class="indicador-valor">—</div><div id="notaMetricas" class="nota"></div></div></article>
                 </div>
 
-                <div class="carrusel" data-carrusel="metricas" data-intervalo="7000" role="group" aria-label="Métricas del ahorro global">
-                    <div id="resultadosGlobalesTotales" class="carrusel-pista" tabindex="0" role="group" aria-label="Métricas; desliza para ver más"></div>
+                <div class="carrusel" data-carrusel="metricas" data-intervalo="7000" role="group" data-i18n-aria="carruselMetricas" aria-label="Métricas del detalle global">
+                    <div id="resultadosGlobalesTotales" class="carrusel-pista" tabindex="0" role="group" data-i18n-aria="carruselPista" aria-label="Métricas; desliza para ver más"></div>
                     <div class="carrusel-controles">
-                        <button type="button" class="boton-icono" data-mover="-1" aria-label="Ver métricas anteriores"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                        <button type="button" class="boton-icono" data-mover="-1" data-i18n-aria="anteriores" aria-label="Ver métricas anteriores"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
                         <div class="carrusel-puntos" aria-hidden="true"></div>
-                        <button type="button" class="boton-icono" data-mover="1" aria-label="Ver más métricas"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                        <button type="button" class="boton-icono" data-mover="1" data-i18n-aria="siguientes" aria-label="Ver más métricas"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
                     </div>
                 </div>
 
                 <div class="paneles">
                     <section class="panel panel-columna" aria-labelledby="tituloTablaProyectos">
-                        <h2 id="tituloTablaProyectos" class="panel-titulo">Estadísticas de ejecuciones</h2>
+                        <h2 id="tituloTablaProyectos" class="panel-titulo" data-i18n="tablaTitulo">Estadísticas de ejecuciones</h2>
                         <div id="tablaProyectos" class="tabla-marco" tabindex="0" role="group" aria-labelledby="tituloTablaProyectos"></div>
-                        <a class="panel-enlace" href="#proyectos">Ver ahorro por ejecución <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                        <a class="panel-enlace" href="#resultados"><span data-i18n="verIniciativa">Ver detalle por iniciativa</span> <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
                     </section>
                     <section class="panel panel-columna" data-carrusel="graficas" data-intervalo="10000" aria-labelledby="tituloGraficas">
                         <div class="panel-encabezado">
-                            <h2 id="tituloGraficas" class="panel-titulo">Top por automatización</h2>
+                            <h2 id="tituloGraficas" class="panel-titulo" data-i18n="graficasTitulo">Top por automatización</h2>
                             <div class="panel-flechas">
-                                <button type="button" class="boton-icono" data-mover="-1" aria-label="Gráfica anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
-                                <button type="button" class="boton-icono" data-mover="1" aria-label="Gráfica siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                                <button type="button" class="boton-icono" data-mover="-1" data-i18n-aria="graficaAnterior" aria-label="Gráfica anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                                <button type="button" class="boton-icono" data-mover="1" data-i18n-aria="graficaSiguiente" aria-label="Gráfica siguiente"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
                             </div>
                         </div>
-                        <div id="graficaMetricasGlobales" class="carrusel-pista carrusel-pista-completa" tabindex="0" role="group" aria-label="Gráficas por métrica; desliza para ver más"></div>
+                        <div id="graficaMetricasGlobales" class="carrusel-pista carrusel-pista-completa" tabindex="0" role="group" data-i18n-aria="graficasPista" aria-label="Gráficas por métrica; desliza para ver más"></div>
                         <div class="carrusel-puntos" aria-hidden="true"></div>
-                        <a class="panel-enlace" href="#resultados">Ver ahorro por iniciativa <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                        <a class="panel-enlace" href="#resultados"><span data-i18n="verIniciativa">Ver detalle por iniciativa</span> <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
                     </section>
-                </div>
-
-                <div class="indicadores" role="group" aria-label="Indicadores totales de todos los proyectos">
-                    <article class="panel indicador"><span class="aro" aria-hidden="true"><i class="bi bi-robot"></i></span><div><div class="etiqueta">Automatizaciones</div><div id="kpiProyectos" class="indicador-valor">—</div><div class="nota">Proyectos implementados</div></div></article>
-                    <article class="panel indicador"><span class="aro" aria-hidden="true"><i class="bi bi-play"></i></span><div><div class="etiqueta">Ejecuciones totales</div><div id="kpiEjecuciones" class="indicador-valor">—</div><div id="notaEjecuciones" class="nota"></div></div></article>
-                    <article class="panel indicador"><span class="aro aro-morado" aria-hidden="true"><i class="bi bi-diagram-3"></i></span><div><div class="etiqueta">Playbooks ejecutados</div><div id="kpiPlaybooks" class="indicador-valor">—</div><div id="notaPlaybooks" class="nota"></div></div></article>
-                    <article class="panel indicador"><span class="aro aro-verde" aria-hidden="true"><i class="bi bi-clock-history"></i></span><div><div class="etiqueta">Horas hombre ahorradas</div><div id="kpiHoras" class="indicador-valor">—</div><div id="notaHoras" class="nota"></div></div></article>
-                    <article class="panel indicador"><span class="aro" aria-hidden="true"><i class="bi bi-check2-circle"></i></span><div><div class="etiqueta">Métricas activas</div><div id="kpiMetricas" class="indicador-valor">—</div><div id="notaMetricas" class="nota"></div></div></article>
                 </div>
             </section>
 
-            <!-- Ahorro por iniciativa -->
+            <!-- Detalle por ejecución: lo que PRISMA entrega en /api/v1/ejecuciones -->
+            <section id="vista-ejecuciones" class="vista" aria-labelledby="tituloVista" hidden>
+                <div class="panel ejec-filtros">
+                    <label><span data-i18n="ejecMes">Mes</span><select id="ejecMes" class="form-select form-select-sm"></select></label>
+                    <label><span data-i18n="ejecIniciativa">Iniciativa</span><select id="ejecIniciativa" class="form-select form-select-sm"></select></label>
+                    <label><span data-i18n="ejecEstatus">Estatus</span><select id="ejecEstatus" class="form-select form-select-sm"></select></label>
+                    <p id="ejecEstado" class="ejec-estado" role="status" aria-live="polite"></p>
+                </div>
+                <div id="ejecIndicadores" class="ejec-indicadores"></div>
+                <section class="panel ejec-panel" aria-labelledby="ejecTituloTabla">
+                    <div class="ejec-panel-cabecera">
+                        <div>
+                            <h2 id="ejecTituloTabla" class="panel-titulo" data-i18n="ejecTablaTitulo">Ejecuciones recibidas</h2>
+                            <p class="nota mb-0" data-i18n="ejecRetencion">El detalle se guarda durante el mes en curso. Al cerrar el mes se guarda su resultado y el detalle se borra.</p>
+                        </div>
+                        <span id="ejecCuenta" class="ejec-cuenta"></span>
+                    </div>
+                    <div class="tabla-marco ejec-marco" tabindex="0"><table class="tabla-ejecuciones">
+                        <thead><tr>
+                            <th data-i18n="colIniciativa">Iniciativa</th>
+                            <th data-i18n="colEjecutada">Ejecutada</th>
+                            <th data-i18n="colRecibida">Recibida en PRISMA</th>
+                            <th data-i18n="colDuracion">Duración</th>
+                            <th data-i18n="colEstatus">Estatus</th>
+                            <th class="num" data-i18n="colCantidad">Cantidad</th>
+                            <th data-i18n="colDetalle">Detalle</th>
+                        </tr></thead>
+                        <tbody id="ejecFilas"></tbody>
+                    </table></div>
+                    <nav class="ejec-paginacion" aria-label="Páginas">
+                        <button type="button" id="ejecAnterior" class="btn btn-sm boton-barra"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                        <span id="ejecPagina"></span>
+                        <button type="button" id="ejecSiguiente" class="btn btn-sm boton-barra"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                    </nav>
+                </section>
+                <section class="panel ejec-panel" aria-labelledby="ejecTituloMes">
+                    <div class="ejec-panel-cabecera">
+                        <div>
+                            <h2 id="ejecTituloMes" class="panel-titulo" data-i18n="ejecPorIniciativaTitulo">Resultado del mes por iniciativa</h2>
+                            <p class="nota mb-0" data-i18n="ejecPorIniciativaSub">Al cerrar el mes, este es el resultado que queda guardado.</p>
+                        </div>
+                    </div>
+                    <div class="tabla-marco ejec-marco" tabindex="0"><table class="tabla-ejecuciones">
+                        <thead><tr>
+                            <th data-i18n="colIniciativa">Iniciativa</th>
+                            <th class="num" data-i18n="colTotal">Total</th>
+                            <th class="num" data-i18n="ejecExitosas">Exitosas</th>
+                            <th class="num" data-i18n="ejecFallidas">Fallidas</th>
+                            <th class="num" data-i18n="ejecOtras">Otras</th>
+                            <th class="num" data-i18n="colDuracionProm">Duración promedio</th>
+                            <th class="num" data-i18n="colCantidad">Cantidad</th>
+                            <th data-i18n="colUltima">Última ejecución</th>
+                            <th data-i18n="colOrigen">Origen</th>
+                        </tr></thead>
+                        <tbody id="ejecPorIniciativa"></tbody>
+                    </table></div>
+                </section>
+            </section>
+
+            <!-- Detalle por iniciativa -->
             <section id="vista-resultados" class="vista" aria-labelledby="tituloVista" hidden>
                 <div id="resultadosPorProyecto" class="proyectos-grid"></div>
             </section>
 
-            <!-- Ahorro por ejecución -->
-            <section id="vista-proyectos" class="vista" aria-labelledby="tituloVista" hidden>
-                <div id="resultadosPorEjecucion" class="proyectos-grid"></div>
-            </section>
         </main>
     </div>
+    <div class="modal fade" id="modalDetalleEjecucion" tabindex="-1" aria-hidden="true" aria-labelledby="tituloDetalleEjecucion">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 id="tituloDetalleEjecucion" class="modal-title" data-i18n="ejecDetalleTitulo">Detalle de la ejecución</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" data-i18n-aria="cerrar" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="cuerpoDetalleEjecucion"></div>
+            </div>
+        </div>
+    </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../js/resumen/inicio.js?v=20261203-niveles"></script>
+    <script src="../js/resumen/idiomas.js?v=20261203-ejecuciones"></script>
+    <script src="../js/resumen/inicio.js?v=20261203-ejecuciones"></script>
 </body>
 </html>
