@@ -1,0 +1,200 @@
+/* Tema claro de MIDAS.
+   Se activa con <html data-tema="claro"> (lo pone js/tema.js según la preferencia guardada).
+   Cambia las variables de color y los colores fijos de las hojas oscuras. */
+
+html[data-tema="claro"] {
+    color-scheme: light;
+    --midas-bg: #eef3f7;
+    --midas-surface: #ffffff;
+    --midas-surface-raised: #f6f9fb;
+    --midas-border: #d2dde5;
+    --midas-cyan: #0597aa;
+    --midas-gold: #b7860b;
+    --midas-text: #1c3446;
+    --midas-muted: #5d7486;
+    --midas-titulo: #0b2133;
+    --midas-acento: #077a89;
+    --midas-verde: #137a41;
+    --midas-ambar: #8a6208;
+    --midas-rojo: #c0392b;
+    --bs-body-bg: #eef3f7;
+    --bs-body-bg-rgb: 238, 243, 247;
+    --bs-body-color: var(--midas-text);
+    --bs-body-color-rgb: 28, 52, 70;
+    --bs-emphasis-color: var(--midas-titulo);
+    --bs-secondary-color: var(--midas-muted);
+    --bs-secondary-bg: #ffffff;
+    --bs-tertiary-bg: #f6f9fb;
+    --bs-border-color: var(--midas-border);
+    --bs-border-color-translucent: rgba(5, 151, 170, .18);
+    --bs-primary: #0597aa;
+    --bs-primary-rgb: 5, 151, 170;
+    --bs-primary-text-emphasis: #076f7d;
+    --bs-primary-bg-subtle: #e0f5f8;
+    --bs-primary-border-subtle: #9fd9e2;
+    --bs-info: #0597aa;
+    --bs-info-rgb: 5, 151, 170;
+    --bs-info-text-emphasis: #076f7d;
+    --bs-info-bg-subtle: #e0f5f8;
+    --bs-info-border-subtle: #9fd9e2;
+    --bs-success: #1a9d55;
+    --bs-success-rgb: 26, 157, 85;
+    --bs-success-text-emphasis: #137a41;
+    --bs-success-bg-subtle: #e2f5ea;
+    --bs-success-border-subtle: #9ad6b3;
+    --bs-warning: #c99418;
+    --bs-warning-rgb: 201, 148, 24;
+    --bs-warning-text-emphasis: #8a6208;
+    --bs-warning-bg-subtle: #fbf1d8;
+    --bs-warning-border-subtle: #e7c977;
+    --bs-nav-pills-link-active-color: #ffffff;
+    --bs-nav-pills-link-active-bg: #0597aa;
+    --bs-focus-ring-color: rgba(5, 151, 170, .25);
+}
+
+/* Fondo general */
+html[data-tema="claro"] body,
+html[data-tema="claro"] body.bg-black {
+    background: radial-gradient(ellipse at 50% -18rem, rgba(5, 151, 170, .10), transparent 42rem), var(--midas-bg) !important;
+    color: var(--midas-text);
+}
+html[data-tema="claro"] ::selection { color: #ffffff; background: rgba(5, 151, 170, .8); }
+
+/* Superficies: paneles, menús, modales */
+html[data-tema="claro"] :is(.panel, .nav-panel, .menu-cuenta, .panel-tasas, .modal .modal-content, .modal-usuario .modal-content, .dropdown-menu) {
+    border-color: var(--midas-border);
+    background: var(--midas-surface);
+    box-shadow: 0 1px 2px rgba(16, 42, 61, .05), 0 6px 18px rgba(16, 42, 61, .05);
+}
+html[data-tema="claro"] .lateral { border-color: var(--midas-border); background: rgba(255, 255, 255, .92); }
+html[data-tema="claro"] :is(.heroe, .ahorro-heroe) {
+    border-color: #b9dfe6;
+    background: radial-gradient(ellipse at 50% 0%, rgba(5, 151, 170, .10), transparent 60%), linear-gradient(120deg, #ffffff, #eef7f9 70%);
+}
+html[data-tema="claro"] .heroe-ondas { stroke: rgba(5, 151, 170, .18); }
+html[data-tema="claro"] :is(.heroe-caja, .ritmo, .recuadro, .metrica-previa, .revision-datos > div, .revision-vista, .comparacion-mensual-retro, .elementos-panel, .elementos-pestanas, .pestanas, .revision-formato, .usuario-rol-ayuda, .auth-note) {
+    border-color: var(--midas-border);
+    background: var(--midas-surface-raised);
+}
+html[data-tema="claro"] .ritmo { border-color: var(--tono); box-shadow: none; }
+html[data-tema="claro"] .mes-tarjeta { background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 10%, transparent), #ffffff); }
+html[data-tema="claro"] .modal-footer { border-color: var(--midas-border); background-color: var(--midas-surface-raised); }
+html[data-tema="claro"] :is(.navbar, .bg-body) { background-color: rgba(255, 255, 255, .92) !important; }
+html[data-tema="claro"] .ahorro-total { background: var(--midas-titulo); box-shadow: 0 6px 20px rgba(5, 151, 170, .25); color: #ffffff; }
+html[data-tema="claro"] .carrusel-puntos span { background: #c9d6df; }
+html[data-tema="claro"] .carrusel-puntos span.activo { background: var(--midas-cyan); }
+html[data-tema="claro"] :is(.transicion-sonda, .transicion-admin) { background: radial-gradient(circle at 50% 45%, rgba(5, 151, 170, .10), transparent 30rem), rgba(238, 243, 247, .98); }
+
+/* Botones de la barra superior y selectores */
+html[data-tema="claro"] :is(.boton-barra, .selector-barra) { border-color: var(--midas-border); background: #ffffff; color: var(--midas-text); }
+html[data-tema="claro"] .boton-barra:is(:hover, :focus-visible, :active, .show) { background: #e9f6f8 !important; color: var(--midas-titulo) !important; }
+html[data-tema="claro"] .boton-icono { background: #ffffff; }
+html[data-tema="claro"] .selector-barra .form-select option { background: #ffffff; }
+html[data-tema="claro"] .boton-cuenta-iniciales { background: rgba(5, 151, 170, .1); }
+
+/* Tablas */
+html[data-tema="claro"] :is(.table thead th, .vista-admin .table thead th, .tabla-proyectos thead th, .tabla-tasas thead th) { background: #eef3f7; color: var(--midas-muted); }
+html[data-tema="claro"] .table { --bs-table-color: var(--midas-text); --bs-table-hover-color: var(--midas-titulo); --bs-table-border-color: #e1e8ee; --bs-table-bg: transparent; }
+html[data-tema="claro"] .vista-admin .table :is(th, td).position-sticky { background-color: #ffffff !important; }
+html[data-tema="claro"] :is(.table-responsive, .tabla-marco, .elementos-lista) { scrollbar-color: #b8c7d2 transparent; }
+
+/* Formularios */
+html[data-tema="claro"] :is(.form-control, .form-select, .admin-editor .form-control, .admin-editor .form-select, .vista-admin .form-control, .vista-admin .form-select, .modal-usuario .form-control, .modal-usuario .form-select, .perfil-campo .form-control, .auth-field .form-control, .elementos-busqueda .form-control) {
+    border-color: #c8d5de;
+    background-color: #ffffff;
+    color: var(--midas-text);
+}
+html[data-tema="claro"] :is(.form-control, .form-select):focus { border-color: var(--midas-cyan); background-color: #ffffff; color: var(--midas-titulo); }
+html[data-tema="claro"] .form-control::placeholder { color: #8a9aa8; }
+html[data-tema="claro"] :is(.form-control, .form-select):disabled { border-color: #d7e0e6; background-color: #eef2f5; color: #7b8d9b; }
+html[data-tema="claro"] .vista-admin .form-check-input { border-color: #9fb3c1; background-color: #ffffff; }
+html[data-tema="claro"] .vista-admin .form-check-input:checked { border-color: #0597aa; background-color: #0597aa; }
+html[data-tema="claro"] .selector-barra .form-select { background-color: transparent; }
+
+/* Títulos y textos que en oscuro van casi blancos */
+html[data-tema="claro"] :is(.encabezado h1, .heroe-valor, .heroe-caja-valor, .boton-cuenta-iniciales, .boton-cuenta-texto strong, .lateral-enlace:hover, .lateral-enlace[aria-current="page"], .menu-cuenta .dropdown-item:is(:hover, :focus-visible),
+    .ahorro-titulo, .ritmo strong, .mes-valor, .seccion-titulo, .metrica-valor, .panel-titulo, .grafica-valor, .indicador-valor, .proyecto h2, .resumen-resultado-fila strong,
+    .moneda-opcion-nombre, .panel-tasas-accion, .panel-tasas-volver, .tabla-tasas tbody th, .transicion-sonda-titulo, .transicion-admin-titulo,
+    .admin-cifra, .admin-titulo h2, .panel-cabecera h2, .nav-panel .nav-link:hover, .nav-panel .nav-link.active, .vista-admin .admin-nombre, .admin-editor h3, .pasos strong,
+    .recuadro-titulo, .metrica-bloque-titulo, .revision-datos dd, .vista-admin .comparacion-mensual-tabla tbody th, .vista-admin .comparacion-mensual-tabla tbody td,
+    .actividad-encabezado h1, .vista-admin td.actividad-accion, .elementos-pestana:hover, .elementos-pestana.active, .elemento-nombre, #chipsOperadores .btn:hover,
+    .encabezado-texto h1, .perfil-iniciales, .perfil-nombre, .perfil-rol-titulo, .perfil-panel-titulo h2, .nav-pills .nav-link:hover, .auth-title) {
+    color: var(--midas-titulo);
+}
+html[data-tema="claro"] :is(.admin-editor .form-label, .vista-admin .form-label, .modal-usuario .form-label, .perfil-campos .form-label, .perfil-campos-dobles .form-label, .auth-label,
+    .nav-panel .nav-link, .nav-pills .nav-link, .elementos-pestana, #chipsOperadores .btn, .recuadro .btn-outline-secondary, .usuario-rol, .table thead th, .auth-note) {
+    color: var(--midas-text);
+}
+html[data-tema="claro"] :is(.admin-boton-secundario, .metrica-boton-previa, .pestanas .btn):is(:hover, :focus-visible, :active) { color: var(--midas-titulo) !important; }
+html[data-tema="claro"] .vista-admin td .btn-outline-info:is(:hover, :focus-visible, :active),
+html[data-tema="claro"] .vista-admin td .btn-outline-info:is(:hover, :focus-visible, :active) * { color: var(--midas-titulo) !important; }
+
+/* Acento turquesa: el celeste claro del tema oscuro no se lee sobre blanco */
+html[data-tema="claro"] :is(.vista-admin .admin-valor, .vista-admin td .btn-outline-light, .recuadro .btn-outline-info, .metrica-ecuacion, .vista-admin .table-active > *, .metrica-boton-previa,
+    .revision-formato input:checked + label, .revision-vista pre, .vista-admin td code, .revision-datos code, .metrica-conteo, .usuario-avatar, .usuario-rol[data-rol="admin"],
+    .modal-usuario-icono, .usuario-form-seccion-titulo, .usuario-rol-ayuda i, .nivel, .auth-footer a, .elemento-detalle, .moneda-opcion-tasa) {
+    color: var(--midas-acento);
+}
+html[data-tema="claro"] :is(.vista-admin .badge.text-bg-info, .vista-admin td .btn-outline-info, .pestanas .btn[aria-selected="true"]) { color: var(--midas-acento) !important; }
+html[data-tema="claro"] .btn-outline-info { --bs-btn-color: #077a89; --bs-btn-border-color: #7fcbd6; --bs-btn-hover-color: #ffffff; --bs-btn-hover-bg: #0597aa; --bs-btn-active-color: #ffffff; --bs-btn-active-bg: #0597aa; }
+
+/* Verde, ámbar, rojo y morado más oscuros para leerse sobre blanco */
+html[data-tema="claro"] :is(.vista-admin td .btn-outline-success, .vista-admin td .btn-success, .recuadro .btn-outline-success, .comparacion-mensual-diferencia[data-direccion="sube"], .usuario-estado[data-estado="activo"], .comparacion-mensual-retro[data-tipo="ok"]) { color: var(--midas-verde); }
+html[data-tema="claro"] .vista-admin .badge.text-bg-success { color: var(--midas-verde) !important; }
+html[data-tema="claro"] :is(.revision-aviso, .comparacion-mensual-retro[data-tipo="warn"], .usuario-rol[data-rol="admin_super"], .usuario-propio-aviso, .nivel[data-nivel="warn"], .recuadro .btn-outline-warning,
+    .admin-bloqueada, .variable-uso summary, .comparacion-mensual-parcial, .admin-aviso i, .usuario-estado[data-estado="pendiente"], .usuario-seguridad-nota i, .aro-dorado) { color: var(--midas-ambar); }
+html[data-tema="claro"] :is(.vista-admin td .btn-outline-danger, .vista-admin td .btn-danger, .mes-nota[data-direccion="baja"], .comparacion-mensual-diferencia[data-direccion="baja"], .comparacion-mensual-retro[data-tipo="error"], .nivel[data-nivel="error"]) { color: var(--midas-rojo); }
+html[data-tema="claro"] :is(.menu-cuenta .dropdown-item.text-danger, .menu-cuenta .dropdown-item.text-danger > i) { color: var(--midas-rojo) !important; }
+html[data-tema="claro"] .vista-admin .badge.text-bg-primary { color: #6b46a8 !important; }
+html[data-tema="claro"] .vista-admin .badge.text-bg-secondary { color: var(--midas-text) !important; }
+html[data-tema="claro"] .usuario-estado[data-estado="desactivado"] { color: var(--midas-muted); }
+
+/* Recuadros de elementos del editor de métricas */
+html[data-tema="claro"] .elemento-recuadro { border-color: #d2dde5; background: #ffffff; }
+html[data-tema="claro"] .elemento-recuadro:is(:hover, :focus-visible) { border-color: #7fcbd6; background: #e9f6f8; }
+html[data-tema="claro"] .elementos-grupo-titulo { background: #f6f9fb; }
+html[data-tema="claro"] .usuario-rol { background: #f1f5f8; }
+html[data-tema="claro"] .grafica-barra { background: #0597aa; }
+
+/* Ajustes después de revisarlo en pantalla */
+/* Fondo liso, sin la mancha celeste de arriba */
+html[data-tema="claro"] body,
+html[data-tema="claro"] body.bg-black { background: var(--midas-bg) !important; }
+/* El total: turquesa en vez de una caja negra pesada */
+html[data-tema="claro"] .ahorro-total { background: linear-gradient(120deg, #0597aa, #077a89); box-shadow: 0 8px 22px rgba(5, 151, 170, .22); color: #ffffff; }
+html[data-tema="claro"] .heroe-ondas { stroke: rgba(5, 151, 170, .10); }
+/* Textos claros que no se leían sobre blanco */
+html[data-tema="claro"] .mes-nota[data-direccion="sube"] { color: var(--midas-verde); }
+html[data-tema="claro"] .mes-nota[data-direccion="baja"] { color: var(--midas-rojo); }
+html[data-tema="claro"] .metrica-icono.aro-verde, html[data-tema="claro"] .aro-verde { color: #1a9d55; }
+html[data-tema="claro"] .metrica-icono.aro-morado, html[data-tema="claro"] .aro-morado { color: #7a55b8; }
+html[data-tema="claro"] .aro { background: rgba(5, 151, 170, .06); }
+/* Encabezado de la columna de acciones igual que el resto */
+html[data-tema="claro"] .vista-admin .table thead :is(th, td).position-sticky { background-color: #eef3f7 !important; }
+/* Botones principales: turquesa sólido con texto blanco */
+html[data-tema="claro"] :is(.admin-boton, .perfil-guardar, .auth-submit) { background: #0597aa; color: #ffffff; }
+html[data-tema="claro"] :is(.admin-boton, .perfil-guardar, .auth-submit):is(:hover, :focus-visible, :active) { background: #077a89 !important; color: #ffffff !important; }
+html[data-tema="claro"] .admin-boton.admin-boton-peligro, html[data-tema="claro"] .admin-boton.admin-boton-peligro:is(:hover, :focus-visible, :active) { background: #c0392b !important; color: #ffffff !important; }
+html[data-tema="claro"] .admin-boton-secundario { border-color: var(--midas-border); color: var(--midas-text); }
+/* Contadores y pestañas */
+html[data-tema="claro"] :is(.admin-cuenta, .elementos-cuenta) { background: #e6edf2; color: var(--midas-muted); }
+html[data-tema="claro"] .nav-panel .nav-link.active,
+html[data-tema="claro"] .elementos-pestana.active,
+html[data-tema="claro"] .lateral-enlace[aria-current="page"] { border-color: #7fcbd6; background: #e3f4f7; }
+/* Sombras suaves y bordes en las tarjetas */
+html[data-tema="claro"] .panel { box-shadow: 0 1px 3px rgba(16, 42, 61, .06); }
+html[data-tema="claro"] .uso-toggle { border-color: #e3b54a; background: #fff8e6; color: #8a6208; }
+html[data-tema="claro"] .uso-chip { background: #e6edf2; }
+html[data-tema="claro"] .proyecto h2, html[data-tema="claro"] .proyecto-destacado strong, html[data-tema="claro"] .proyecto-rapido strong { color: var(--midas-titulo); }
+html[data-tema="claro"] .proyecto-codigo { border-color: #9fd3dc; color: var(--midas-acento); }
+html[data-tema="claro"] .proyecto-destacado { background: #eaf6f8; }
+html[data-tema="claro"] .proyecto-rapido { border-color: var(--midas-border); }
+html[data-tema="claro"] .tabla-ejecuciones thead th { background: #eef3f7; }
+html[data-tema="claro"] .ejec-indicador strong { color: var(--midas-titulo); }
+html[data-tema="claro"] .ejec-codigo { color: var(--midas-acento); }
+html[data-tema="claro"] .ejec-exitosa, html[data-tema="claro"] .ejec-ok { color: var(--midas-verde); }
+html[data-tema="claro"] .ejec-fallida, html[data-tema="claro"] .ejec-mal { color: var(--midas-rojo); }
+html[data-tema="claro"] :is(.ejec-parcial, .ejec-cancelada, .ejec-timeout) { color: var(--midas-ambar); }
+html[data-tema="claro"] .ejec-ver { border-color: #9fd3dc; color: var(--midas-acento); }
+html[data-tema="claro"] .ejec-detalle pre { background: #eef3f7; }
+html[data-tema="claro"] .ejec-cuenta { background: #e6edf2; }

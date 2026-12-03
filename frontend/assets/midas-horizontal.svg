@@ -1,22 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 112" role="img" aria-label="MIDAS">
-  <defs><linearGradient id="oro" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="80"><stop stop-color="#fff0b8"/><stop offset=".5" stop-color="#f6c347"/><stop offset="1" stop-color="#cf8a14"/></linearGradient></defs>
-  <g transform="translate(2 1)"><g>
-  <polygon points="12,30 39,58 24,86" fill="#ffe9a3" stroke="#ffe9a3" stroke-width=".8" stroke-linejoin="round"/>
-  <polygon points="39,58 44,86 24,86" fill="#e9ab2b" stroke="#e9ab2b" stroke-width=".8" stroke-linejoin="round"/>
-  <polygon points="39,58 64,18 64,86 44,86" fill="#ffd768" stroke="#ffd768" stroke-width=".8" stroke-linejoin="round"/>
-  <polygon points="116,30 89,58 104,86" fill="#c98410" stroke="#c98410" stroke-width=".8" stroke-linejoin="round"/>
-  <polygon points="89,58 84,86 104,86" fill="#9c5f08" stroke="#9c5f08" stroke-width=".8" stroke-linejoin="round"/>
-  <polygon points="89,58 64,18 64,86 84,86" fill="#dd9a1b" stroke="#dd9a1b" stroke-width=".8" stroke-linejoin="round"/>
-  <circle cx="12" cy="25" r="8" fill="#ffd768"/><circle cx="64" cy="11" r="9.5" fill="#ffe08a"/><circle cx="116" cy="25" r="8" fill="#dd9a1b"/>
-  <path d="M27 92H64V108H30Q27 108 27 105Z" fill="#ffd768"/><path d="M101 92H64V108H98Q101 108 101 105Z" fill="#dd9a1b"/>
-  <path d="M64 47 74 62 64 77 54 62Z" fill="#063b4b"/><path d="M64 51 71 62 64 62Z" fill="#48e1ef"/><path d="M64 51 57 62 64 62Z" fill="#b5f7fd"/><path d="M64 73 71 62 64 62Z" fill="#0093a8"/><path d="M64 73 57 62 64 62Z" fill="#00d9e8"/>
-  </g></g>
-  <g transform="translate(164 22)"><g fill="url(#oro)" fill-rule="evenodd">
-    <path d="M0 80V0H14L46 44 78 0H92V80H77V26L46 68 15 26V80Z"/>
-    <path d="M110 0H125V80H110Z"/>
-    <path d="M143 0H175A40 40 0 0 1 175 80H143ZM158 14V66H175A26 26 0 0 0 175 14Z"/>
-    <path d="M261 0H277L313 80H296L269 19 242 80H225Z"/>
-    <path d="M379 7.5H346A16.25 16.25 0 0 0 346 40H360A16.25 16.25 0 0 1 360 72.5H326" fill="none" stroke="url(#oro)" stroke-width="15"/>
+  <defs>
+    <linearGradient id="corona" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe28a"/><stop offset=".55" stop-color="#f2b632"/><stop offset="1" stop-color="#c27c0c"/></linearGradient>
+    <linearGradient id="banda" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9a823"/><stop offset="1" stop-color="#a8690a"/></linearGradient>
+    <linearGradient id="texto" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="80"><stop stop-color="#ffe08a"/><stop offset=".55" stop-color="#f2b632"/><stop offset="1" stop-color="#c98410"/></linearGradient>
+  </defs>
+  <g transform="translate(4 2)">
+    <!-- Corona: una silueta con tres puntas -->
+    <path d="M14 82 7 32 40 58 64 16 88 58 121 32 114 82Z" fill="url(#corona)" stroke="#7a4a05" stroke-opacity=".35" stroke-width="1.5" stroke-linejoin="round"/>
+    <!-- Brillo suave en la mitad izquierda -->
+    <path d="M14 82 7 32 40 58 64 16 64 82Z" fill="rgba(255,255,255,.28)"/>
+    <circle cx="7" cy="28" r="7" fill="url(#corona)"/>
+    <circle cx="64" cy="12" r="8.5" fill="url(#corona)"/>
+    <circle cx="121" cy="28" r="7" fill="url(#corona)"/>
+    <!-- Banda -->
+    <rect x="12" y="88" width="104" height="16" rx="4" fill="url(#banda)"/>
+    <rect x="12" y="88" width="104" height="5" rx="2.5" fill="rgba(255,255,255,.28)"/>
+    <!-- Gema -->
+    <path d="M64 46 75 62 64 78 53 62Z" fill="#063b4b"/>
+    <path d="M64 50 72 62 64 62Z" fill="#48e1ef"/><path d="M64 50 56 62 64 62Z" fill="#b5f7fd"/>
+    <path d="M64 74 72 62 64 62Z" fill="#0093a8"/><path d="M64 74 56 62 64 62Z" fill="#00d9e8"/>
   </g>
-  <path d="M269 47 278 60 269 73 260 60Z" fill="#00d9e8"/></g>
+  <g transform="translate(164 22)">
+    <g fill="url(#texto)" fill-rule="evenodd">
+      <path d="M0 80V0H14L46 44 78 0H92V80H77V26L46 68 15 26V80Z"/>
+      <path d="M110 0H125V80H110Z"/>
+      <path d="M143 0H175A40 40 0 0 1 175 80H143ZM158 14V66H175A26 26 0 0 0 175 14Z"/>
+      <path d="M261 0H277L313 80H296L269 19 242 80H225Z"/>
+      <path d="M379 7.5H346A16.25 16.25 0 0 0 346 40H360A16.25 16.25 0 0 1 360 72.5H326" fill="none" stroke="url(#texto)" stroke-width="15"/>
+    </g>
+    <path d="M269 47 278 60 269 73 260 60Z" fill="#00d9e8"/>
+  </g>
 </svg>

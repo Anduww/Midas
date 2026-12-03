@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 112" role="img" aria-label="MIDAS">
+  <defs>
+    <linearGradient id="corona" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c443"/><stop offset=".55" stop-color="#e0a01f"/><stop offset="1" stop-color="#a8690a"/></linearGradient>
+    <linearGradient id="banda" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d39317"/><stop offset="1" stop-color="#8a5506"/></linearGradient>
+    
+  </defs>
+  <g transform="translate(4 2)">
+    <!-- Corona: una silueta con tres puntas -->
+    <path d="M14 82 7 32 40 58 64 16 88 58 121 32 114 82Z" fill="url(#corona)" stroke="#6b4104" stroke-opacity=".35" stroke-width="1.5" stroke-linejoin="round"/>
+    <!-- Brillo suave en la mitad izquierda -->
+    <path d="M14 82 7 32 40 58 64 16 64 82Z" fill="rgba(255,255,255,.18)"/>
+    <circle cx="7" cy="28" r="7" fill="url(#corona)"/>
+    <circle cx="64" cy="12" r="8.5" fill="url(#corona)"/>
+    <circle cx="121" cy="28" r="7" fill="url(#corona)"/>
+    <!-- Banda -->
+    <rect x="12" y="88" width="104" height="16" rx="4" fill="url(#banda)"/>
+    <rect x="12" y="88" width="104" height="5" rx="2.5" fill="rgba(255,255,255,.18)"/>
+    <!-- Gema -->
+    <path d="M64 46 75 62 64 78 53 62Z" fill="#063b4b"/>
+    <path d="M64 50 72 62 64 62Z" fill="#48e1ef"/><path d="M64 50 56 62 64 62Z" fill="#b5f7fd"/>
+    <path d="M64 74 72 62 64 62Z" fill="#0093a8"/><path d="M64 74 56 62 64 62Z" fill="#00d9e8"/>
+  </g>
+  <g transform="translate(164 22)">
+    <g fill="#0b2133" fill-rule="evenodd">
+      <path d="M0 80V0H14L46 44 78 0H92V80H77V26L46 68 15 26V80Z"/>
+      <path d="M110 0H125V80H110Z"/>
+      <path d="M143 0H175A40 40 0 0 1 175 80H143ZM158 14V66H175A26 26 0 0 0 175 14Z"/>
+      <path d="M261 0H277L313 80H296L269 19 242 80H225Z"/>
+      <path d="M379 7.5H346A16.25 16.25 0 0 0 346 40H360A16.25 16.25 0 0 1 360 72.5H326" fill="none" stroke="#0b2133" stroke-width="15"/>
+    </g>
+    <path d="M269 47 278 60 269 73 260 60Z" fill="#0597aa"/>
+  </g>
+</svg>
