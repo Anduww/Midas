@@ -214,7 +214,8 @@ function confirmar(titulo, texto, textoBoton) {
     return new Promise(resolve => {
         const el = document.getElementById("modalConfirmar");
         el.querySelector(".modal-title").textContent = titulo;
-        el.querySelector(".modal-body").textContent = texto;
+        if (texto instanceof Node) el.querySelector(".modal-body").replaceChildren(texto);
+        else el.querySelector(".modal-body").textContent = texto;
 
         const ok = document.getElementById("btnConfirmarOk");
         ok.textContent = textoBoton || "Confirmar";
@@ -350,13 +351,84 @@ function fechaConAutor(valor, autor) {
     return el;
 }
 
+// Del nombre largo del proyecto ("02-N1-RESP-CL | Checklist ... | AUT") basta el código
+function proyectoCorto(nombre) {
+    return String(nombre || "").split("|")[0].trim();
+}
+
+// Las métricas se agrupan por nombre: una fila por métrica y, al lado, los proyectos que la usan
+function listaUsoVariable(usadaPor) {
+    const grupos = new Map();
+    usadaPor.forEach(m => {
+        const clave = m.nombre;
+        if (!grupos.has(clave)) grupos.set(clave, []);
+        if (m.proyecto) grupos.get(clave).push({ corto: proyectoCorto(m.proyecto), completo: m.proyecto });
+    });
+    const lista = document.createElement("ul");
+    lista.className = "uso-lista";
+    grupos.forEach((proyectosMetrica, nombre) => {
+        const fila = document.createElement("li");
+        const cabecera = elementoVariable("div", "uso-metrica", "");
+        cabecera.append(elementoVariable("span", "uso-nombre", nombre),
+            elementoVariable("span", "uso-cuenta", proyectosMetrica.length + (proyectosMetrica.length === 1 ? " proyecto" : " proyectos")));
+        const chips = elementoVariable("div", "uso-proyectos", "");
+        proyectosMetrica.forEach(pr => {
+            const chip = elementoVariable("span", "uso-chip", pr.corto);
+            chip.title = pr.completo;
+            chips.append(chip);
+        });
+        fila.append(cabecera, chips);
+        lista.append(fila);
+    });
+    return lista;
+}
+
+function abrirUsoVariable(v) {
+    const usadaPor = Array.isArray(v.usada_por) ? v.usada_por : [];
+    const modal = document.getElementById("modalUsoVariable");
+    document.getElementById("usoVariableNombre").textContent = v.nombre;
+    document.getElementById("usoVariableResumen").textContent = usadaPor.length +
+        (usadaPor.length === 1 ? " métrica activa usa esta variable." : " métricas activas usan esta variable.");
+    document.getElementById("usoVariableLista").replaceChildren(listaUsoVariable(usadaPor));
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+}
+
+function celdaUsadaPor(v) {
+    const usadaPor = Array.isArray(v.usada_por) ? v.usada_por : [];
+    if (!usadaPor.length) return elementoVariable("span", "text-body-secondary small", v.en_uso ? "Ninguna activa" : "Sin uso");
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "uso-toggle";
+    boton.setAttribute("aria-haspopup", "dialog");
+    boton.innerHTML = '<i class="bi bi-diagram-3" aria-hidden="true"></i>';
+    boton.append(elementoVariable("span", "", usadaPor.length + (usadaPor.length === 1 ? " métrica" : " métricas")));
+    boton.addEventListener("click", () => abrirUsoVariable(v));
+    return boton;
+}
+
+// Para desactivar una variable no puede haber métricas activas que la usen: se muestran las que faltan
+async function desactivarVariable(v) {
+    const usadaPor = Array.isArray(v.usada_por) ? v.usada_por : [];
+    if (!usadaPor.length) return cambiarEstado("variables", v, false);
+    const contenido = document.createElement("div");
+    contenido.append(elementoVariable("p", "", "Para desactivar \"" + v.nombre + "\" primero desactiva " +
+        (usadaPor.length === 1 ? "esta métrica activa que la usa:" : "estas " + usadaPor.length + " métricas activas que la usan:")));
+    contenido.append(listaUsoVariable(usadaPor));
+    const ir = await confirmar("Faltan métricas por desactivar", contenido, "Ver métricas activas");
+    if (!ir) return;
+    // Lleva a Métricas activas filtrando por el nombre de la variable (aparece en la ecuación)
+    document.getElementById("buscarMetricaActiva").value = v.nombre;
+    paginaMetricasActivas = 1;
+    bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#panel-metricas"]')).show();
+}
+
 function pintarVariables() {
     const datos = variablesDatos;
     const activas = datos.filter(v => v.habilitada).length;
     const cifras = {
         varTotalActivas: activas,
         varTotalInactivas: datos.length - activas,
-        varTotalEnUso: datos.filter(v => v.en_uso).length,
+        varTotalEnUso: datos.filter(v => (v.usada_por || []).length).length,
         cuentaVarActivas: activas,
         cuentaVarInactivas: datos.length - activas
     };
@@ -369,222 +441,31 @@ function pintarVariables() {
         v => elementoVariable("span", "admin-valor", numeroFormateado(v.valor)),
         v => fechaConAutor(v.creado_en, v.creado_por),
         v => fechaConAutor(v.habilitada_en),
+        v => celdaUsadaPor(v),
         v => v.modificado_por
     ];
-    const bloqueada = () => {
-        const aviso = elementoVariable("span", "admin-bloqueada", "Bloqueada: la usa una métrica");
-        const icono = elementoVariable("i", "bi bi-lock-fill", "");
-        icono.setAttribute("aria-hidden", "true");
-        aviso.prepend(icono);
-        return [aviso];
-    };
+    // Editar y eliminar solo si ninguna métrica enviada la usó; activar y desactivar siempre
+    const editar = v => v.en_uso ? [] : [boton("Editar", "btn-outline-light", () => abrirVariable(v))];
 
-    pintarTabla("tablaVarActivas", datos.filter(v => v.habilitada), columnas, v => v.en_uso ? bloqueada(v) : [
-        boton("Editar", "btn-outline-light", () => abrirVariable(v)),
-        boton("Desactivar", "btn-outline-danger", () => cambiarEstado("variables", v, false))
+    pintarTabla("tablaVarActivas", datos.filter(v => v.habilitada), columnas, v => [
+        ...editar(v),
+        boton("Desactivar", "btn-outline-danger", () => desactivarVariable(v))
     ]);
 
-    pintarTabla("tablaVarInactivas", datos.filter(v => !v.habilitada), columnas, v => v.en_uso ? bloqueada(v) : [
-        boton("Editar", "btn-outline-light", () => abrirVariable(v)),
+    pintarTabla("tablaVarInactivas", datos.filter(v => !v.habilitada), columnas, v => [
+        ...editar(v),
         boton("Reactivar", "btn-outline-success", () => cambiarEstado("variables", v, true)),
-        boton("Eliminar", "btn-danger", () => eliminar("variables", v))
+        ...(v.en_uso ? [] : [boton("Eliminar", "btn-danger", () => eliminar("variables", v))])
     ]);
 }
 
 const catalogosPrismaPorProyecto = new Map();
 
-function claveUsoVariablesPrisma(fuente) {
-    return "midas:variables-uso:" + fuente;
-}
-
-function obtenerUsoVariablesPrisma(fuente) {
-    try {
-        const guardado = JSON.parse(localStorage.getItem(claveUsoVariablesPrisma(fuente)) || "{}");
-        return guardado && typeof guardado === "object" ? guardado : {};
-    } catch (error) {
-        return {};
-    }
-}
-
-function variablePrismaHabilitada(fuente, nombre) {
-    const uso = obtenerUsoVariablesPrisma(fuente);
-    if (!Object.prototype.hasOwnProperty.call(uso, nombre)) return true;
-    return uso[nombre] !== false;
-}
-
-function establecerVariablePrismaHabilitada(fuente, nombre, habilitada) {
-    const uso = obtenerUsoVariablesPrisma(fuente);
-    uso[nombre] = Boolean(habilitada);
-    localStorage.setItem(claveUsoVariablesPrisma(fuente), JSON.stringify(uso));
-}
-
 function numeroFormateado(valor) {
     return Number(valor).toLocaleString("es-CO", { maximumFractionDigits: 4 });
 }
 
-function estadoValorVariablePrisma(variable) {
-    if (!variable.disponible) {
-        return etiqueta(variable.motivo || "No disponible", "secondary");
-    }
-    if (variable.valor === null || variable.valor === undefined || !Number.isFinite(Number(variable.valor))) {
-        return etiqueta("Sin datos", "secondary");
-    }
-    return document.createTextNode(numeroFormateado(variable.valor));
-}
-
-function crearControlUsoVariablePrisma(variable) {
-    const contenedor = document.createElement("label");
-    contenedor.className = "form-check form-switch mb-0 d-inline-flex align-items-center gap-2";
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.className = "form-check-input";
-    input.checked = variablePrismaHabilitada(variable.fuente, variable.nombre);
-    input.disabled = !variable.disponible;
-    input.addEventListener("change", function () {
-        establecerVariablePrismaHabilitada(variable.fuente, variable.nombre, input.checked);
-        if (String(proyectoModal || "") && document.getElementById("selProyectoVariables").value === String(proyectoModal || "")) {
-            actualizarChipsEcuacion();
-        } else if (!document.getElementById("editorMetrica").hidden) {
-            actualizarChipsEcuacion();
-        }
-    });
-    const texto = document.createElement("span");
-    texto.className = "small";
-    texto.textContent = input.checked ? "Disponible" : "Oculta";
-    input.addEventListener("change", function () {
-        texto.textContent = input.checked ? "Disponible" : "Oculta";
-    });
-    contenedor.append(input, texto);
-    return contenedor;
-}
-
-function pintarFuentePrisma(fuente) {
-    const tarjeta = document.createElement("details");
-    tarjeta.className = "admin-fuente";
-
-    const resumen = document.createElement("summary");
-
-    const tituloContenedor = document.createElement("div");
-    const titulo = document.createElement("div");
-    titulo.className = "admin-fuente-nombre";
-    titulo.textContent = fuente.nombre;
-    const descripcion = document.createElement("div");
-    descripcion.className = "nota";
-    descripcion.textContent = fuente.descripcion || "";
-    tituloContenedor.append(titulo, descripcion);
-
-    const estado = document.createElement("div");
-    estado.className = "admin-fuente-estado";
-    estado.append(etiqueta(fuente.disponible ? "Disponible" : "No disponible", fuente.disponible ? "success" : "secondary"));
-    if (fuente.disponible) {
-        const total = (fuente.variables || []).length;
-        const conDato = (fuente.variables || []).filter(variable => variable.disponible).length;
-        estado.prepend(elementoVariable("span", "", conDato + " de " + total + " con dato"));
-    }
-    const flecha = elementoVariable("i", "bi bi-chevron-down admin-fuente-flecha", "");
-    flecha.setAttribute("aria-hidden", "true");
-    estado.append(flecha);
-    resumen.append(tituloContenedor, estado);
-    tarjeta.append(resumen);
-
-    const contenido = document.createElement("div");
-    contenido.className = "admin-fuente-contenido";
-
-    if (!fuente.disponible) {
-        const aviso = document.createElement("div");
-        aviso.className = "admin-aviso";
-        const icono = elementoVariable("i", "bi bi-exclamation-triangle", "");
-        icono.setAttribute("aria-hidden", "true");
-        aviso.append(icono, elementoVariable("span", "", fuente.motivo || "Esta fuente no está disponible en PRISMA para este proyecto."));
-        contenido.append(aviso);
-        tarjeta.append(contenido);
-        return tarjeta;
-    }
-
-    const tablaContenedor = document.createElement("div");
-    tablaContenedor.className = "table-responsive";
-    const tabla = document.createElement("table");
-    tabla.className = "table table-hover align-middle mb-0";
-    tabla.innerHTML = `<thead class="text-nowrap">
-        <tr>
-            <th>Variable</th>
-            <th>Valor calculado</th>
-            <th>Registros</th>
-            <th>Uso en cálculos</th>
-        </tr>
-    </thead>`;
-    const cuerpo = document.createElement("tbody");
-
-    (fuente.variables || []).forEach(variable => {
-        const fila = document.createElement("tr");
-        if (!variable.disponible) fila.classList.add("text-body-secondary");
-
-        const celdaNombre = document.createElement("td");
-        const nombre = document.createElement("div");
-        nombre.className = "admin-nombre";
-        nombre.textContent = variable.etiqueta || variable.nombre;
-        celdaNombre.append(nombre);
-        if (variable.descripcion) {
-            const detalle = document.createElement("div");
-            detalle.className = "nota ms-3 ps-1";
-            detalle.textContent = variable.descripcion;
-            celdaNombre.append(detalle);
-        }
-
-        const celdaValor = document.createElement("td");
-        const valorVariable = document.createElement("span");
-        valorVariable.className = "admin-valor";
-        valorVariable.append(estadoValorVariablePrisma(variable));
-        celdaValor.append(valorVariable);
-
-        const celdaRegistros = document.createElement("td");
-        celdaRegistros.textContent = Number(variable.registros || 0).toLocaleString("es-CO");
-
-        const celdaUso = document.createElement("td");
-        if (variable.disponible) {
-            celdaUso.append(crearControlUsoVariablePrisma(variable));
-        } else {
-            celdaUso.append(etiqueta("No aplica", "secondary"));
-        }
-
-        fila.append(celdaNombre, celdaValor, celdaRegistros, celdaUso);
-        cuerpo.append(fila);
-    });
-
-    tabla.append(cuerpo);
-    tablaContenedor.append(tabla);
-    contenido.append(tablaContenedor);
-    tarjeta.append(contenido);
-    return tarjeta;
-}
-
-function pintarFuentesPrisma(proyectoId) {
-    const contenedor = document.getElementById("contenedorFuentesPrisma");
-    const estado = document.getElementById("estadoFuentesPrisma");
-    contenedor.replaceChildren();
-
-    const clave = String(proyectoId || "");
-    const catalogo = catalogosPrismaPorProyecto.get(clave);
-    const proyecto = proyectos.find(p => String(p.id) === clave);
-    const chipProyecto = document.getElementById("proyectoVariables");
-    chipProyecto.hidden = !proyecto;
-    chipProyecto.title = proyecto ? "Proyecto elegido en Cálculos de métricas por proyecto" : "";
-    chipProyecto.lastElementChild.textContent = proyecto ? proyecto.nombre : "";
-    document.getElementById("varTotalPrisma").textContent = proyectoId && catalogo
-        ? (catalogo.fuentes || []).flatMap(fuente => fuente.variables || []).filter(variable => variable.disponible).length
-        : "—";
-    if (!proyectoId || !catalogo) {
-        estado.textContent = proyectos.length
-            ? "Selecciona un proyecto en Cálculos de métricas por proyecto para ver sus variables."
-            : "No hay proyectos disponibles para mostrar variables.";
-        return;
-    }
-
-    estado.textContent = "Abre cada fuente para ver sus variables disponibles y elegir cuáles pueden usarse en las métricas.";
-    (catalogo.fuentes || []).forEach(fuente => contenedor.append(pintarFuentePrisma(fuente)));
-}
-
-async function asegurarCatalogoPrisma(proyectoId, opciones = {}) {
+async function asegurarCatalogoPrisma(proyectoId) {
     const clave = String(proyectoId || "");
     if (!clave) return false;
     if (catalogosPrismaPorProyecto.has(clave)) return true;
@@ -595,20 +476,21 @@ async function asegurarCatalogoPrisma(proyectoId, opciones = {}) {
         return false;
     }
     catalogosPrismaPorProyecto.set(clave, await respuesta.json());
-    if (opciones.actualizarVista && String(proyectoElegido() || "") === clave) {
-        pintarFuentesPrisma(clave);
-    }
     return true;
 }
 
-function variablesPrismaDelProyecto(proyectoId, fuenteClave = null, soloHabilitadas = true) {
+// Todas las variables de PRISMA del proyecto: con dato y sin dato (con su motivo)
+function variablesPrismaDelProyecto(proyectoId) {
     const catalogo = catalogosPrismaPorProyecto.get(String(proyectoId));
-    if (!catalogo) return [];
-    const fuentes = (catalogo.fuentes || []).filter(fuente => !fuenteClave || fuente.clave === fuenteClave);
-    return fuentes.flatMap(fuente => (fuente.variables || [])
-        .filter(variable => variable.disponible && variable.valor !== null && Number.isFinite(Number(variable.valor)))
-        .filter(variable => !soloHabilitadas || variablePrismaHabilitada(variable.fuente, variable.nombre))
-        .map(variable => ({ ...variable, fuente: fuente.clave, fuenteNombre: fuente.nombre })));
+    if (!catalogo) return { conDato: [], sinDato: [], motivo: null };
+    const variables = (catalogo.fuentes || []).flatMap(fuente => fuente.variables || []);
+    const tieneDato = v => v.disponible && v.valor !== null && Number.isFinite(Number(v.valor));
+    const fuenteCaida = (catalogo.fuentes || []).find(fuente => !fuente.disponible);
+    return {
+        conDato: variables.filter(tieneDato),
+        sinDato: variables.filter(v => !tieneDato(v)),
+        motivo: fuenteCaida ? fuenteCaida.motivo : null
+    };
 }
 
 async function cargarVariables() {
@@ -668,13 +550,6 @@ async function cargarProyectos() {
         select.value = String(proyectos[0].id);
     }
 
-    if (select.value) {
-        if (await asegurarCatalogoPrisma(select.value)) {
-            pintarFuentesPrisma(select.value);
-        }
-    } else {
-        pintarFuentesPrisma("");
-    }
 }
 
 function cerrarEditorVariable() {
@@ -747,101 +622,100 @@ function nombreTablaDesdeMetrica(nombre) {
 }
 
 function variablesPersonalizadasUtilizables(proyId) {
-    const reservadas = new Set(
-        variablesPrismaDelProyecto(proyId, null, false).map(variable => variable.nombre.toLowerCase())
-    );
+    const { conDato, sinDato } = variablesPrismaDelProyecto(proyId);
+    const reservadas = new Set([...conDato, ...sinDato].map(variable => variable.nombre.toLowerCase()));
     return variablesDatos.filter(v =>
         v.habilitada &&
         (v.proyecto_id === null || String(v.proyecto_id) === String(proyId)) &&
         !reservadas.has(v.nombre.toLowerCase()));
 }
 
-function etiquetaChipVariable(variable, esPersonalizada = false) {
-    if (esPersonalizada) return variable.nombre;
-    return variable.etiqueta || variable.nombre;
+// Panel derecho del editor: pestañas en bloque (métricas del proyecto, personalizadas, ejecuciones)
+// y cada elemento en un recuadro. Los que no tienen valor van al final.
+// De PRISMA solo se ofrecen las variables de sus ejecuciones (GET /api/v1/ejecuciones): las demás
+// (parámetros, mediciones, KPI) ya no se eligen para ecuaciones nuevas. Las métricas que ya las usan siguen calculándose.
+let pestanaElementos = "metricas";
+let elementosPorTipo = { metricas: [], personalizadas: [], ejecuciones: [] };
+const esVariableDeEjecuciones = v => /^api_ejecuciones_/i.test(v.nombre);
+
+function recuadroElemento(elemento) {
+    const recuadro = document.createElement("button");
+    recuadro.type = "button";
+    recuadro.className = "elemento-recuadro" + (elemento.sinValor ? " sin-dato" : "");
+    recuadro.title = (elemento.descripcion ? elemento.descripcion + "\n" : "") + "Pulsa para insertar «" + elemento.nombre + "»";
+    recuadro.append(elementoVariable("span", "elemento-nombre", elemento.nombre),
+        elementoVariable("span", "elemento-detalle", elemento.detalle));
+    recuadro.addEventListener("click", () => insertarEnEcuacion(elemento.nombre));
+    return recuadro;
 }
 
 function actualizarChipsEcuacion() {
-    const contenedor = document.getElementById("chipsVariables");
-    const selectorFuente = document.getElementById("metFuenteVariables");
-    const ayuda = document.getElementById("ayudaFuenteVariables");
-    if (!contenedor || !selectorFuente) return;
+    if (!Number.isInteger(proyectoModal)) return;
+    const proyecto = proyectos.find(p => p.id === proyectoModal);
+    document.getElementById("elementosProyecto").textContent = proyecto ? proyecto.nombre : "el proyecto";
 
-    if (!Number.isInteger(proyectoModal)) {
-        contenedor.replaceChildren(document.createTextNode("Selecciona un proyecto para ver variables."));
-        if (ayuda) ayuda.textContent = "Selecciona una fuente para ver sus variables disponibles.";
+    const { conDato, sinDato, motivo } = variablesPrismaDelProyecto(proyectoModal);
+    elementosPorTipo = {
+        metricas: metricasDatos
+            .filter(x => x.estado === "activa" && x.proyecto_id === proyectoModal && x.id !== editandoMetricaId)
+            .map(x => ({ nombre: x.nombre, detalle: "= " + x.ecuacion, descripcion: x.descripcion })),
+        personalizadas: variablesPersonalizadasUtilizables(proyectoModal)
+            .map(v => ({ nombre: v.nombre, detalle: numeroFormateado(v.valor) + (v.pais_codigo ? " · " + v.pais_codigo : ""), descripcion: v.pais || "" })),
+        ejecuciones: [
+            ...conDato.filter(esVariableDeEjecuciones).map(v => ({ nombre: v.nombre, detalle: v.etiqueta + " · " + numeroFormateado(v.valor), descripcion: v.etiqueta })),
+            ...sinDato.filter(esVariableDeEjecuciones).map(v => ({ nombre: v.nombre, detalle: v.etiqueta + " · sin dato", sinValor: true,
+                descripcion: (v.etiqueta ? v.etiqueta + ". " : "") + (v.motivo || "Sin ejecuciones leídas de PRISMA") }))
+        ]
+    };
+    elementosPorTipo.vacio = {
+        metricas: "Aún no hay métricas activas en este proyecto.",
+        personalizadas: "No hay variables personalizadas activas. Créalas en la sección Variables.",
+        ejecuciones: motivo || "PRISMA todavía no trae ejecuciones para este proyecto."
+    };
+    document.querySelectorAll("[data-cuenta]").forEach(cuenta => {
+        const lista = elementosPorTipo[cuenta.dataset.cuenta];
+        cuenta.textContent = lista.filter(e => !e.sinValor).length;
+    });
+    pintarElementos();
+}
+
+function pintarElementos() {
+    document.querySelectorAll(".elementos-pestana").forEach(pestana => {
+        const activa = pestana.dataset.tipo === pestanaElementos;
+        pestana.classList.toggle("active", activa);
+        pestana.setAttribute("aria-selected", String(activa));
+    });
+    const texto = document.getElementById("buscarElemento").value.trim().toLowerCase();
+    const todos = elementosPorTipo[pestanaElementos] || [];
+    const visibles = todos.filter(e => !texto || (e.nombre + " " + (e.descripcion || "")).toLowerCase().includes(texto));
+    const conValor = visibles.filter(e => !e.sinValor);
+    const sinValor = visibles.filter(e => e.sinValor);
+    const lista = document.getElementById("elementosLista");
+    if (!visibles.length) {
+        lista.replaceChildren(elementoVariable("p", "elementos-vacio",
+            texto && todos.length ? "Nada coincide con la búsqueda." : elementosPorTipo.vacio[pestanaElementos]));
         return;
     }
-
-    const fuenteClave = "prisma_api"; // única fuente: la API de PRISMA
-
-    const catalogo = catalogosPrismaPorProyecto.get(String(proyectoModal));
-    const fuente = catalogo ? (catalogo.fuentes || []).find(item => item.clave === fuenteClave) : null;
-    const listaFuente = variablesPrismaDelProyecto(proyectoModal, fuenteClave, true);
-    const personalizadas = variablesPersonalizadasUtilizables(proyectoModal);
-
-    if (ayuda) {
-        const base = fuente
-            ? (fuente.descripcion + (fuente.disponible ? "" : " " + (fuente.motivo || "")))
-            : "Selecciona una fuente para ver sus variables disponibles.";
-        ayuda.textContent = base + " Las variables personalizadas también están disponibles.";
+    const contenido = [];
+    if (conValor.length) {
+        const rejilla = elementoVariable("div", "elementos-rejilla", "");
+        rejilla.append(...conValor.map(recuadroElemento));
+        contenido.push(rejilla);
     }
-
-    const nodos = [];
-
-    if (listaFuente.length) {
-        nodos.push(...listaFuente.map(variable => {
-            const botonChip = chip(etiquetaChipVariable(variable, false), "btn-outline-info", () => insertarEnEcuacion(variable.nombre));
-            botonChip.title = variable.nombre + (variable.etiqueta && variable.etiqueta !== variable.nombre ? " · " + variable.etiqueta : "");
-            if (variable.etiqueta && variable.etiqueta !== variable.nombre) {
-                botonChip.classList.add("text-start");
-            }
-            return botonChip;
-        }));
-    } else {
-        const aviso = document.createElement("div");
-        aviso.className = "small text-body-secondary mb-2";
-        aviso.textContent = fuente && !fuente.disponible
-            ? (fuente.motivo || "La fuente no está disponible en PRISMA.")
-            : "No hay variables disponibles para usar en esta fuente. Revisa la selección en la sección Variables.";
-        nodos.push(aviso);
+    if (sinValor.length) {
+        contenido.push(elementoVariable("h4", "elementos-separador", "Sin dato todavía (" + sinValor.length + ")"));
+        const rejilla = elementoVariable("div", "elementos-rejilla", "");
+        rejilla.append(...sinValor.map(recuadroElemento));
+        contenido.push(rejilla);
     }
-
-    // Variables que PRISMA define pero aún no trae: se ven con su motivo y se pueden insertar; el cálculo avisará qué falta
-    const sinDato = (fuente ? fuente.variables || [] : []).filter(variable =>
-        !variable.disponible && variablePrismaHabilitada(fuente.clave, variable.nombre));
-    if (sinDato.length) {
-        const separadorSinDato = document.createElement("div");
-        separadorSinDato.className = "small text-body-secondary mt-2 mb-1";
-        separadorSinDato.textContent = "Sin dato todavía en este proyecto";
-        nodos.push(separadorSinDato, ...sinDato.map(variable => {
-            const botonChip = chip(etiquetaChipVariable(variable, false), "btn-outline-secondary", () => insertarEnEcuacion(variable.nombre));
-            botonChip.title = variable.nombre + ": " + (variable.motivo || "sin dato en PRISMA");
-            return botonChip;
-        }));
-    }
-
-    if (personalizadas.length) {
-        const separador = document.createElement("div");
-        separador.className = "small text-body-secondary " + (listaFuente.length ? "mt-2 mb-1" : "mb-1");
-        separador.textContent = "Variables personalizadas";
-        nodos.push(separador);
-        nodos.push(...personalizadas.map(variable => {
-            const botonChip = chip(etiquetaChipVariable(variable, true), "btn-outline-warning", () => insertarEnEcuacion(variable.nombre));
-            botonChip.title = variable.nombre;
-            return botonChip;
-        }));
-    }
-
-    if (!listaFuente.length && !personalizadas.length && !sinDato.length) {
-        nodos.length = 0;
-        nodos.push(document.createTextNode(fuente && !fuente.disponible
-            ? (fuente.motivo || "La fuente no está disponible en PRISMA y no hay variables personalizadas activas.")
-            : "No hay variables disponibles en esta fuente ni variables personalizadas activas."));
-    }
-
-    contenedor.replaceChildren(...nodos);
+    lista.replaceChildren(...contenido);
 }
+
+document.querySelectorAll(".elementos-pestana").forEach(pestana => pestana.addEventListener("click", () => {
+    pestanaElementos = pestana.dataset.tipo;
+    document.getElementById("buscarElemento").value = "";
+    pintarElementos();
+}));
 
 // Celdas compartidas por borradores, métricas activas e historial
 function celdaMetrica(m) {
@@ -851,12 +725,13 @@ function celdaMetrica(m) {
     return el;
 }
 
-const nivelesAhorro = { 1: "Ahorro por ejecución", 2: "Ahorro por iniciativa", 3: "Ahorro global" };
+const nivelesDetalle = { 2: "Detalle por iniciativa", 3: "Detalle global" };
 
 function celdaDestino(m, conNivel = true) {
     const el = elementoVariable("div", "metrica-destino", "");
-    if (conNivel) el.append(etiqueta(nivelesAhorro[m.capa] || nivelesAhorro[1], "info"));
-    el.append(etiquetaTipoResultado(m.tipo_resultado));
+    if (conNivel) el.append(etiqueta(nivelesDetalle[m.capa] || nivelesDetalle[2], "info"));
+    // Las métricas nuevas siempre son Globales; solo se marca la Única que venga de antes
+    if (m.tipo_resultado === "unica") el.append(etiquetaTipoResultado(m.tipo_resultado));
     if (m.grupo_global_nombre) el.append(elementoVariable("small", "", "Grupo: " + m.grupo_global_nombre));
     return el;
 }
@@ -1000,17 +875,9 @@ function actualizarOpcionesGrupoGlobal() {
 }
 
 function actualizarCampoGrupoGlobal() {
-    const requiereGrupo = document.getElementById("metTipoResultado").value === "global";
-    const campo = document.getElementById("grupoGlobalCampo");
-    const selector = document.getElementById("metGrupoGlobal");
-    const ayuda = document.getElementById("ayudaGrupoGlobal");
-    campo.hidden = !requiereGrupo;
-    selector.required = requiereGrupo;
-    if (requiereGrupo && !gruposGlobales.length) {
-        ayuda.textContent = "No hay grupos disponibles. Solicita a un Admin Super que cree uno antes de guardar la métrica.";
-    } else {
-        ayuda.textContent = "Todos los resultados guardados en el grupo se sumarán en el Resumen.";
-    }
+    document.getElementById("ayudaGrupoGlobal").textContent = gruposGlobales.length
+        ? "Los resultados de un mismo grupo se suman en el Resumen."
+        : "No hay grupos disponibles. Crea uno en Grupos Globales antes de guardar la métrica.";
 }
 
 function abrirGrupoGlobal(grupo) {
@@ -1076,19 +943,17 @@ async function eliminarGrupoGlobal(grupo) {
 }
 
 document.getElementById("selProyecto").addEventListener("change", async function () {
-    if (this.value) {
-        if (await asegurarCatalogoPrisma(this.value)) {
-            pintarFuentesPrisma(this.value);
-        }
-    } else {
-        pintarFuentesPrisma("");
-    }
-    if (!document.getElementById("editorMetrica").hidden && String(proyectoModal || "") === String(this.value)) {
-        actualizarChipsEcuacion();
-    }
     pintarCalculos();
+    const editorAbierto = !document.getElementById("editorMetrica").hidden;
+    const nuevo = Number(this.value);
+    if (!editorAbierto || editandoMetricaId !== null || !Number.isInteger(nuevo) || nuevo === proyectoModal) return;
+    proyectoModal = nuevo;
+    document.getElementById("metProyectoTexto").textContent = (proyectos.find(p => p.id === nuevo) || {}).nombre || "";
+    document.getElementById("resultadoPrevia").hidden = true;
+    actualizarChipsEcuacion(); // muestra lo que ya hay mientras llega el catálogo de PRISMA
+    if (await asegurarCatalogoPrisma(nuevo) && proyectoModal === nuevo) actualizarChipsEcuacion();
 });
-document.getElementById("metFuenteVariables")?.addEventListener("change", actualizarChipsEcuacion);
+document.getElementById("buscarElemento").addEventListener("input", pintarElementos);
 document.getElementById("buscarMetrica").addEventListener("input", pintarCalculos);
 document.getElementById("buscarMetricaActiva").addEventListener("input", function () {
     paginaMetricasActivas = 1;
@@ -1187,8 +1052,7 @@ async function abrirMetrica(m) {
     document.getElementById("metNombre").value = m ? m.nombre : "";
     document.getElementById("metEcuacion").value = m ? m.ecuacion : "";
     document.getElementById("metDescripcion").value = (m && m.descripcion) ? m.descripcion : "";
-    document.getElementById("metCapa").value = m ? String(m.capa || 1) : "1";
-    document.getElementById("metTipoResultado").value = m ? (m.tipo_resultado || "unica") : "";
+    document.getElementById("metCapa").value = m && Number(m.capa) === 2 ? "2" : "3";
     actualizarOpcionesGrupoGlobal();
     document.getElementById("metGrupoGlobal").value = m && m.grupo_global_id
         ? String(m.grupo_global_id)
@@ -1198,19 +1062,12 @@ async function abrirMetrica(m) {
     previa.replaceChildren();
     previa.hidden = true;
 
-    const selectorFuente = document.getElementById("metFuenteVariables");
-    if (selectorFuente && !selectorFuente.value) selectorFuente.value = "prisma_api";
-
     const ops = document.getElementById("chipsOperadores");
     ops.replaceChildren(...OPERADORES.map(o => chip(o, "btn-outline-secondary", () => insertarEnEcuacion(o))));
 
+    document.getElementById("buscarElemento").value = "";
+    pestanaElementos = "metricas";
     actualizarChipsEcuacion();
-
-    const mets = document.getElementById("chipsMetricas");
-    const activas = metricasDatos.filter(x => x.estado === "activa" && x.proyecto_id === proyectoModal);
-    mets.replaceChildren(...(activas.length
-        ? activas.map(x => chip(x.nombre, "btn-outline-success", () => insertarEnEcuacion(x.nombre)))
-        : [document.createTextNode("Aún no hay métricas activas en este proyecto.")]));
 
     const editor = document.getElementById("editorMetrica");
     editor.hidden = false;
@@ -1290,10 +1147,9 @@ document.getElementById("btnCancelarMetricaPie").addEventListener("click", cerra
 
 async function guardarMetrica() {
     const editando = editandoMetricaId !== null;
-    const tipoResultado = document.getElementById("metTipoResultado").value;
     const grupoGlobal = document.getElementById("metGrupoGlobal").value;
-    if (tipoResultado === "global" && !grupoGlobal) {
-        mostrarToast("Selecciona un grupo para la métrica Global.", "aviso");
+    if (!grupoGlobal) {
+        mostrarToast("Selecciona un grupo para la métrica.", "aviso");
         document.getElementById("metGrupoGlobal").focus();
         return;
     }
@@ -1307,8 +1163,7 @@ async function guardarMetrica() {
             ecuacion: document.getElementById("metEcuacion").value,
             descripcion: document.getElementById("metDescripcion").value,
             capa: Number(document.getElementById("metCapa").value),
-            tipo_resultado: tipoResultado,
-            grupo_global_id: grupoGlobal || null
+            grupo_global_id: grupoGlobal
         })
     });
     if (!respuesta) return;
@@ -1367,9 +1222,8 @@ async function abrirRectificar(m) {
     document.getElementById("recProyecto").textContent = m.proyecto_nombre;
     document.getElementById("recNombre").textContent = m.nombre;
     document.getElementById("recTipoResultado").textContent =
-        m.tipo_resultado === "global"
-            ? "Global — se sumará en el grupo " + (m.grupo_global_nombre || "seleccionado")
-            : "Única — se mostrará por separado";
+        (nivelesDetalle[m.capa] || nivelesDetalle[2]) + " · se suma en el grupo " + (m.grupo_global_nombre || "seleccionado") +
+        (Number(m.capa) === 3 ? " (también se ve en el detalle de su iniciativa)" : "");
     document.getElementById("recEcuacion").textContent = m.ecuacion;
     document.getElementById("recTexto").checked = true;
     resultadoRect = await previsualizar(m.proyecto_id, m.ecuacion);
@@ -1853,32 +1707,9 @@ document.getElementById("formPerfil").addEventListener("submit", async function 
     }
 });
 
-function nombrePeriodoComparacion(mes, anio) {
-    const numeroMes = Number(mes);
-    const numeroAnio = Number(anio);
-    const nombre = new Intl.DateTimeFormat("es-CO", {
-        month: "long",
-        timeZone: "UTC"
-    }).format(new Date(Date.UTC(2026, (Number.isInteger(numeroMes) ? numeroMes : 1) - 1, 1)));
-    const mesNombre = nombre.charAt(0).toLocaleUpperCase("es") + nombre.slice(1);
-    return mesNombre + " " + (Number.isInteger(numeroAnio) ? numeroAnio : "");
-}
-
-function leerPeriodosComparacionMensual() {
-    return [
-        {
-            mes: Number(document.getElementById("mesComparacionA").value),
-            anio: Number(document.getElementById("anioComparacionA").value)
-        },
-        {
-            mes: Number(document.getElementById("mesComparacionB").value),
-            anio: Number(document.getElementById("anioComparacionB").value)
-        }
-    ];
-}
-
-function clavePeriodoComparacion(periodo) {
-    return periodo.anio + "-" + String(periodo.mes).padStart(2, "0");
+function nombreMesComparacion(mes, anio) {
+    const nombre = new Date(anio, mes - 1, 1).toLocaleDateString("es-CO", { month: "short", year: "numeric" });
+    return nombre.charAt(0).toLocaleUpperCase("es") + nombre.slice(1);
 }
 
 function mostrarRetroComparacionMensual(texto = "", tipo = "info") {
@@ -1891,304 +1722,119 @@ function mostrarRetroComparacionMensual(texto = "", tipo = "info") {
 
 function prepararComparacionMensual() {
     const contenedor = document.getElementById("comparacionMensualTabla");
-    if (!document.getElementById("formComparacionMensual")) return;
-    if (contenedor && !contenedor.dataset.cargado) contenedor.replaceChildren();
-    mostrarRetroComparacionMensual(
-        "Elige dos periodos y pulsa Comparar. Ejemplos: Enero 2026 vs Abril 2026, o Noviembre 2025 vs Noviembre 2026 (si hay datos en esos meses).",
-        "info"
-    );
+    if (contenedor && !contenedor.dataset.cargado) {
+        mostrarRetroComparacionMensual("Elige hasta qué mes consultar y pulsa Consultar.", "info");
+    }
+}
+
+function valorGrupoEn(resultado, grupoId) {
+    const item = resultado && (resultado.valores || []).find(valor => valor.grupo_id === grupoId);
+    return item && item.valor !== null && item.metricas_con_error === 0 ? Number(item.valor) : null;
+}
+
+function celdaVariacion(valor, anterior) {
+    const nota = document.createElement("small");
+    nota.className = "comparacion-mensual-cobertura-mes comparacion-mensual-diferencia";
+    if (valor === null || anterior === null) {
+        nota.textContent = "Sin comparación";
+        return nota;
+    }
+    const diferencia = valor - anterior;
+    nota.dataset.direccion = diferencia > 0 ? "sube" : diferencia < 0 ? "baja" : "igual";
+    nota.textContent = anterior === 0
+        ? (diferencia === 0 ? "Sin cambio" : (diferencia > 0 ? "+" : "") + numeroEs(diferencia))
+        : (diferencia > 0 ? "+" : "") + numeroEs(Math.round(diferencia / Math.abs(anterior) * 1000) / 10) + " %";
+    return nota;
 }
 
 function dibujarComparacionMensual(datos) {
     const contenedor = document.getElementById("comparacionMensualTabla");
     contenedor.replaceChildren();
-    const resultados = Array.isArray(datos.resultados) ? datos.resultados : [];
-    const periodos = Array.isArray(datos.periodos) ? datos.periodos : resultados.map(r => ({ mes: r.mes, anio: r.anio }));
-
-    if (!Array.isArray(datos.grupos) || !datos.grupos.length) {
-        mostrarRetroComparacionMensual(
-            "No hay métricas Globales activas asignadas a grupos. Crea/activa métricas globales y asígnalas a un grupo para poder comparar.",
-            "warn"
-        );
+    if (!datos.grupos.length) {
+        mostrarRetroComparacionMensual("No hay métricas activas asignadas a grupos en este nivel de detalle.", "warn");
         return;
     }
+    const primero = datos.resultados[0];
+    const ultimo = datos.resultados[datos.resultados.length - 1];
+    mostrarRetroComparacionMensual("Desde " + nombreMesComparacion(primero.mes, primero.anio) + " hasta " +
+        nombreMesComparacion(ultimo.mes, ultimo.anio) + ". Cada mes se compara con el anterior; la última columna, con " +
+        nombreMesComparacion(datos.base.mes, datos.base.anio) + ".", "ok");
 
-    if (resultados.length !== 2 || periodos.length !== 2) {
-        mostrarRetroComparacionMensual("No se pudo mostrar la comparación. Revisa los periodos e inténtalo de nuevo.", "error");
-        return;
-    }
-
-    if (datos.fuente_temporal === "sin_vigencias") {
-        mostrarRetroComparacionMensual(
-            "Los datos no tienen fechas: los periodos pueden mostrar la misma base. MIDAS no inventa históricos.",
-            "warn"
-        );
-    } else {
-        const detalles = resultados.map(periodo => {
-            const cobertura = periodo.cobertura_anio || {};
-            const enAnio = Number(cobertura.registros_en_anio) || 0;
-            const conVigencia = Number(cobertura.registros_con_vigencia) || 0;
-            const etiqueta = nombrePeriodoComparacion(periodo.mes, periodo.anio);
-            if (enAnio === 0) return etiqueta + ": sin mediciones en " + periodo.anio;
-            if (conVigencia === 0) return etiqueta + ": " + enAnio + " registro(s) sin fecha (vigentes todo " + periodo.anio + ")";
-            return etiqueta + ": " + conVigencia + "/" + enAnio + " mediciones con fecha en " + periodo.anio;
-        });
-        const hayAdvertencia = resultados.some(periodo => {
-            const cobertura = periodo.cobertura_anio || {};
-            return (Number(cobertura.registros_en_anio) || 0) === 0 || (Number(cobertura.registros_con_vigencia) || 0) === 0;
-        });
-        mostrarRetroComparacionMensual(
-            "Comparación calculada con datos de la API de PRISMA. " + detalles.join(" · ") + ".",
-            hayAdvertencia ? "warn" : "ok"
-        );
-    }
-
-    const etiquetas = periodos.map(p => nombrePeriodoComparacion(p.mes, p.anio));
     const tabla = document.createElement("table");
-    tabla.className = "table table-dark table-hover table-bordered align-middle comparacion-mensual-tabla";
+    tabla.className = "table table-dark table-hover align-middle comparacion-mensual-tabla";
     const encabezado = document.createElement("thead");
     const filaEncabezado = document.createElement("tr");
-    ["Grupo Global", "Periodo A · " + etiquetas[0], "Periodo B · " + etiquetas[1], "Diferencia (B - A)"].forEach(titulo => {
-        const celda = document.createElement("th");
-        celda.scope = "col";
-        celda.textContent = titulo;
-        filaEncabezado.append(celda);
-    });
+    ["Grupo", ...datos.resultados.map(r => nombreMesComparacion(r.mes, r.anio)), "Cambio en " + datos.meses + (datos.meses === 1 ? " mes" : " meses")]
+        .forEach(titulo => {
+            const th = document.createElement("th");
+            th.scope = "col";
+            th.textContent = titulo;
+            filaEncabezado.append(th);
+        });
     encabezado.append(filaEncabezado);
 
     const cuerpo = document.createElement("tbody");
-    let gruposIguales = 0;
     datos.grupos.forEach(grupo => {
         const fila = document.createElement("tr");
-        const encabezadoGrupo = document.createElement("th");
-        encabezadoGrupo.scope = "row";
-        encabezadoGrupo.textContent = grupo.nombre;
-        if (grupo.descripcion) {
-            const descripcion = document.createElement("small");
-            descripcion.className = "comparacion-mensual-grupo-descripcion";
-            descripcion.textContent = grupo.descripcion;
-            encabezadoGrupo.append(descripcion);
-        }
-        fila.append(encabezadoGrupo);
+        const nombre = document.createElement("th");
+        nombre.scope = "row";
+        nombre.textContent = grupo.nombre;
+        if (grupo.descripcion) nombre.append(elementoVariable("small", "comparacion-mensual-grupo-descripcion", grupo.descripcion));
+        fila.append(nombre);
 
-        const valores = resultados.map(periodo => {
-            const valorGrupo = (periodo.valores || []).find(valor => valor.grupo_id === grupo.id);
-            const valor = valorGrupo && valorGrupo.valor !== null &&
-                valorGrupo.valor !== undefined && Number.isFinite(Number(valorGrupo.valor))
-                ? Number(valorGrupo.valor)
-                : null;
-            const celda = document.createElement("td");
-            if (valor === null) {
-                const sinDatos = document.createElement("span");
-                sinDatos.className = "comparacion-mensual-valor text-warning";
-                sinDatos.textContent = "Sin datos";
-                celda.append(sinDatos);
-                celda.title = valorGrupo && valorGrupo.metricas_con_error
-                    ? "No se pudieron calcular " + valorGrupo.metricas_con_error + " métrica(s) de este grupo en el periodo."
-                    : "No se calcularon métricas para este grupo en el periodo.";
-            } else {
-                const cifra = document.createElement("span");
-                cifra.className = "comparacion-mensual-valor";
-                cifra.textContent = numeroEs(valor);
-                celda.append(cifra);
-                if (valorGrupo.metricas_con_error > 0) {
-                    const parcial = document.createElement("small");
-                    parcial.className = "comparacion-mensual-parcial";
-                    parcial.textContent = "Parcial";
-                    parcial.title = "No se pudieron calcular " + valorGrupo.metricas_con_error + " métrica(s) de este grupo.";
-                    celda.append(parcial);
-                }
-            }
-            const cobertura = document.createElement("small");
-            cobertura.className = "comparacion-mensual-cobertura-mes";
-            cobertura.textContent = (valorGrupo ? valorGrupo.metricas_calculadas : 0) +
-                "/" + (grupo.metricas_asignadas || 0) + " métricas";
-            celda.append(cobertura);
-            fila.append(celda);
-            return { valor, valorGrupo };
+        let anterior = valorGrupoEn(datos.base, grupo.id);
+        datos.resultados.forEach(resultado => {
+            const valor = valorGrupoEn(resultado, grupo.id);
+            const td = document.createElement("td");
+            td.append(elementoVariable("span", "comparacion-mensual-valor" + (valor === null ? " text-warning" : ""),
+                valor === null ? "Sin datos" : numeroEs(valor)), celdaVariacion(valor, anterior));
+            fila.append(td);
+            anterior = valor;
         });
-
-        const diferenciaCelda = document.createElement("td");
-        const [valorA, valorB] = valores;
-        if (valorA.valor === null || valorB.valor === null ||
-            !valorA.valorGrupo || !valorB.valorGrupo ||
-            valorA.valorGrupo.metricas_con_error > 0 || valorB.valorGrupo.metricas_con_error > 0) {
-            diferenciaCelda.textContent = "No disponible";
-            diferenciaCelda.classList.add("text-warning");
-            diferenciaCelda.title = "La diferencia requiere que las métricas del grupo se calculen correctamente en ambos periodos.";
-        } else {
-            const diferencia = valorB.valor - valorA.valor;
-            const resultado = document.createElement("span");
-            resultado.className = "comparacion-mensual-valor comparacion-mensual-diferencia";
-            resultado.dataset.direccion = diferencia > 0 ? "sube" : diferencia < 0 ? "baja" : "igual";
-            resultado.textContent = (diferencia > 0 ? "+" : "") + numeroEs(diferencia);
-            diferenciaCelda.append(resultado);
-            const porcentaje = document.createElement("small");
-            porcentaje.className = "comparacion-mensual-cobertura-mes";
-            porcentaje.textContent = valorA.valor === 0
-                ? (diferencia === 0 ? "0%" : "Base A en 0")
-                : (diferencia > 0 ? "+" : "") + numeroEs(diferencia / Math.abs(valorA.valor) * 100) + "%";
-            diferenciaCelda.append(porcentaje);
-            if (diferencia === 0) gruposIguales++;
-        }
-        fila.append(diferenciaCelda);
+        const total = document.createElement("td");
+        total.append(celdaVariacion(valorGrupoEn(ultimo, grupo.id), valorGrupoEn(datos.base, grupo.id)));
+        fila.append(total);
         cuerpo.append(fila);
     });
     tabla.append(encabezado, cuerpo);
     contenedor.append(tabla);
     contenedor.dataset.cargado = "true";
-
-    if (gruposIguales === datos.grupos.length) {
-        const avisoIgual = document.createElement("p");
-        avisoIgual.className = "comparacion-mensual-nota-pie text-warning mb-0";
-        avisoIgual.textContent = "Todos los grupos dieron el mismo total en ambos periodos. Puede pasar si las mediciones y ejecuciones no cambian entre esos periodos.";
-        contenedor.append(avisoIgual);
-    }
 }
 
 let generacionComparacionMensual = 0;
 
-function contenedorScrollComparacion() {
-    const raiz = document.scrollingElement || document.documentElement;
-    let nodo = document.getElementById("comparacionMensualTabla");
-    while (nodo && nodo !== document.body && nodo !== raiz) {
-        const estilo = window.getComputedStyle(nodo);
-        const overflowY = estilo.overflowY;
-        const scrollable = (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") &&
-            nodo.scrollHeight > nodo.clientHeight;
-        if (scrollable) return nodo;
-        nodo = nodo.parentElement;
-    }
-    return raiz;
-}
-
-function guardarScrollComparacion() {
-    const contenedorScroll = contenedorScrollComparacion();
-    return {
-        contenedor: contenedorScroll,
-        top: contenedorScroll ? contenedorScroll.scrollTop : 0,
-        winX: window.scrollX,
-        winY: window.scrollY
-    };
-}
-
-function restaurarScrollComparacion(estado) {
-    if (!estado) return;
-    const aplicar = () => {
-        if (estado.contenedor) estado.contenedor.scrollTop = estado.top;
-        window.scrollTo(estado.winX || 0, estado.winY || 0);
-    };
-    aplicar();
-    requestAnimationFrame(aplicar);
-}
-
-async function cargarComparacionMensual(forzar = false) {
-    const form = document.getElementById("formComparacionMensual");
-    if (!form) return false;
+async function cargarComparacionMensual() {
     const generacion = ++generacionComparacionMensual;
     const boton = document.getElementById("btnCargarComparacionMensual");
+    const hasta = document.getElementById("hastaComparacion");
     const contenedor = document.getElementById("comparacionMensualTabla");
-    const panel = document.getElementById("panel-comparacion-mensual");
-
-    const periodos = leerPeriodosComparacionMensual();
-    const [periodoA, periodoB] = periodos;
-    const claves = periodos.map(clavePeriodoComparacion).join("|");
-
-    const valido = (p) => Number.isInteger(p.mes) && p.mes >= 1 && p.mes <= 12 &&
-        Number.isInteger(p.anio) && p.anio >= 1900 && p.anio <= 2100;
-    const scrollInicio = guardarScrollComparacion();
-    let irAResultados = false;
-
-    const preservarAltura = (activo) => {
-        if (!contenedor) return;
-        if (activo) {
-            const alto = contenedor.offsetHeight;
-            if (alto > 0) contenedor.style.minHeight = alto + "px";
-        } else {
-            contenedor.style.minHeight = "";
-        }
-    };
-
-    if (!valido(periodoA) || !valido(periodoB)) {
-        preservarAltura(true);
-        contenedor.replaceChildren();
-        mostrarRetroComparacionMensual("Revisa los periodos: cada uno debe tener mes y año válidos (1900–2100).", "error");
-        preservarAltura(false);
-        restaurarScrollComparacion(scrollInicio);
-        return false;
+    if (!hasta.value || hasta.value > hasta.max) {
+        mostrarRetroComparacionMensual("Elige un mes hasta " + hasta.max + " como máximo.", "error");
+        return;
     }
-    if (clavePeriodoComparacion(periodoA) === clavePeriodoComparacion(periodoB)) {
-        preservarAltura(true);
-        contenedor.replaceChildren();
-        mostrarRetroComparacionMensual("Elige dos periodos distintos. Ejemplo: Enero 2026 vs Abril 2026, o Noviembre 2025 vs Noviembre 2026.", "warn");
-        preservarAltura(false);
-        restaurarScrollComparacion(scrollInicio);
-        return false;
-    }
-    if (!forzar && panel && panel.dataset.loadedPeriods === claves && contenedor.dataset.cargado === "true") {
-        mostrarRetroComparacionMensual("Ya se muestra " + nombrePeriodoComparacion(periodoA.mes, periodoA.anio) +
-            " vs " + nombrePeriodoComparacion(periodoB.mes, periodoB.anio) + ".", "info");
-        return true;
-    }
-
-    if (boton) boton.disabled = true;
-    preservarAltura(true);
-    contenedor.replaceChildren();
-    mostrarRetroComparacionMensual("Calculando " + nombrePeriodoComparacion(periodoA.mes, periodoA.anio) +
-        " vs " + nombrePeriodoComparacion(periodoB.mes, periodoB.anio) + "…", "info");
-    restaurarScrollComparacion(scrollInicio);
+    const nivel = document.getElementById("nivelComparacion").value;
+    boton.disabled = true;
+    mostrarRetroComparacionMensual("Calculando…", "info");
     try {
-        const respuesta = await llamar(
-            "/dashboard/comparacion-mensual?mes_a=" + encodeURIComponent(periodoA.mes) +
-            "&anio_a=" + encodeURIComponent(periodoA.anio) +
-            "&mes_b=" + encodeURIComponent(periodoB.mes) +
-            "&anio_b=" + encodeURIComponent(periodoB.anio)
-        );
+        const respuesta = await llamar("/dashboard/evolucion-mensual?hasta=" + encodeURIComponent(hasta.value) +
+            "&meses=" + encodeURIComponent(document.getElementById("mesesComparacion").value) +
+            (nivel ? "&capa=" + nivel : ""));
+        if (generacion !== generacionComparacionMensual) return;
         if (!respuesta) {
-            if (generacion !== generacionComparacionMensual) return false;
-            mostrarRetroComparacionMensual(
-                "No se pudo conectar con el servidor. Verifica que el backend de MIDAS esté activo (p. ej. http://localhost:3000), que tu sesión siga iniciada y vuelve a intentar. Ejemplo: Enero 2026 vs Abril 2026.",
-                "error"
-            );
-            return false;
+            mostrarRetroComparacionMensual("No se pudo conectar con el servidor de MIDAS.", "error");
+            return;
         }
         if (!respuesta.ok) {
-            if (generacion !== generacionComparacionMensual) return false;
-            const mensaje = await mensajeError(respuesta, "No se pudo cargar la comparación.");
-            const pista = respuesta.status >= 500
-                ? " Revisa que la base de datos/PRISMA estén disponibles y que existan métricas Globales activas en grupos."
-                : "";
-            mostrarRetroComparacionMensual(mensaje + pista + " Ejemplo: Enero 2026 vs Abril 2026.", "error");
-            return false;
+            mostrarRetroComparacionMensual(await mensajeError(respuesta, "No se pudo cargar la evolución mensual."), "error");
+            return;
         }
-        const datos = await respuesta.json();
-        if (generacion !== generacionComparacionMensual) return false;
-        dibujarComparacionMensual(datos);
-        if (panel) panel.dataset.loadedPeriods = claves;
-        irAResultados = forzar === true && contenedor && contenedor.dataset.cargado === "true";
-        return true;
+        contenedor.replaceChildren();
+        dibujarComparacionMensual(await respuesta.json());
     } catch (error) {
-        if (generacion !== generacionComparacionMensual) return false;
-        console.error("No se pudo cargar la comparación mensual:", error);
-        mostrarRetroComparacionMensual(
-            "Ocurrió un error al calcular la comparación. Intenta de nuevo. Ejemplo: Enero 2026 vs Abril 2026 (con métricas Globales activas y mediciones en PRISMA).",
-            "error"
-        );
-        return false;
+        console.error("No se pudo cargar la evolución mensual:", error);
+        if (generacion === generacionComparacionMensual) mostrarRetroComparacionMensual("Ocurrió un error al calcular. Intenta de nuevo.", "error");
     } finally {
-        if (generacion === generacionComparacionMensual) {
-            preservarAltura(false);
-            if (irAResultados) {
-                requestAnimationFrame(() => {
-                    const retro = document.getElementById("retroComparacionMensual");
-                    const objetivo = retro || document.getElementById("comparacionMensualTabla");
-                    if (objetivo) objetivo.scrollIntoView({ behavior: "smooth", block: "start" });
-                });
-            } else {
-                restaurarScrollComparacion(scrollInicio);
-            }
-            if (boton) boton.disabled = false;
-        }
+        if (generacion === generacionComparacionMensual) boton.disabled = false;
     }
 }
 
@@ -2196,27 +1842,14 @@ async function cargarComparacionMensual(forzar = false) {
     const form = document.getElementById("formComparacionMensual");
     if (!form) return;
     const hoy = new Date();
-    const mesActual = hoy.getMonth() + 1;
-    const anioActual = hoy.getFullYear();
-    const fechaAnterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
-    const mesAnterior = fechaAnterior.getMonth() + 1;
-    const anioAnterior = fechaAnterior.getFullYear();
-
-    const mesA = document.getElementById("mesComparacionA");
-    const anioA = document.getElementById("anioComparacionA");
-    const mesB = document.getElementById("mesComparacionB");
-    const anioB = document.getElementById("anioComparacionB");
-    if (mesA) mesA.value = String(mesAnterior);
-    if (anioA) anioA.value = String(anioAnterior);
-    if (mesB) mesB.value = String(mesActual);
-    if (anioB) anioB.value = String(anioActual);
-
+    const mesActual = hoy.getFullYear() + "-" + String(hoy.getMonth() + 1).padStart(2, "0");
+    const hasta = document.getElementById("hastaComparacion");
+    hasta.max = mesActual;
+    hasta.value = mesActual;
     form.addEventListener("submit", evento => {
         evento.preventDefault();
-        cargarComparacionMensual(true);
+        cargarComparacionMensual();
     });
-
-    prepararComparacionMensual();
 })();
 
 // 8. Pestañas: cada una carga sus datos al mostrarse
@@ -2255,7 +1888,6 @@ document.getElementById("btnNuevoUsuario")?.addEventListener("click", () => abri
 document.getElementById("btnGuardarVariable").addEventListener("click", guardarVariable);
 document.getElementById("btnGuardarMetrica").addEventListener("click", guardarMetrica);
 document.getElementById("btnGuardarUsuario").addEventListener("click", guardarUsuario);
-document.getElementById("metTipoResultado").addEventListener("change", actualizarCampoGrupoGlobal);
 document.getElementById("formGrupoGlobal")?.addEventListener("submit", guardarGrupoGlobal);
 document.getElementById("btnNuevoGrupoGlobal")?.addEventListener("click", () => abrirGrupoGlobal(null));
 document.getElementById("btnCancelarGrupoGlobal")?.addEventListener("click", cerrarEditorGrupoGlobal);

@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="../js/tema.js?v=20261203-tema2"></script>
     <script>
         document.documentElement.style.visibility = "hidden";
     </script>
-    <script src="../js/auth/guard.js?v=20261105-guard-global"></script>
+    <script src="../js/auth/guard.js?v=20261203-sesion"></script>
     <title>MIDAS · Panel de administración</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -81,13 +82,14 @@
     <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
     <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
     <link href="../css/perfil.css?v=20261130-perfil2" rel="stylesheet">
-    <link href="../css/admin.css?v=20261130-barra" rel="stylesheet">
+    <link href="../css/admin.css?v=20261203-ejecuciones" rel="stylesheet">
     <script>
         if (sessionStorage.getItem("midas.transicionAdmin") === "1") {
             document.documentElement.classList.add("transicion-admin-entrada");
             sessionStorage.removeItem("midas.transicionAdmin");
         }
     </script>
+    <link href="../css/tema-claro.css?v=20261203-ejecuciones" rel="stylesheet">
 </head>
 <body class="bg-black">
     <div class="transicion-admin" role="status" aria-live="polite">
@@ -103,7 +105,7 @@
             <div class="barra-superior col-12 d-flex justify-content-between align-items-center bg-body px-3 px-lg-4 py-3 border-bottom border-secondary-subtle">
                 <div class="d-flex align-items-center gap-3">
                     <div class="d-flex align-items-center gap-2 fw-bold text-info fs-5 text-decoration-none" aria-label="MIDAS">
-                        <img class="marca-midas" src="../assets/midas-horizontal.svg?v=20261130-logo" alt="MIDAS" width="159" height="32">
+                        <img class="marca-midas" src="../assets/midas-horizontal.svg?v=20261203-logo2" alt="MIDAS" width="159" height="32">
                     </div>
                     <img class="barra-sonda solo-perfil" src="../assets/sonda.svg?v=20261130-sonda" alt="SONDA">
                 </div>
@@ -125,6 +127,7 @@
                         <li class="fuera-perfil"><button id="btnPerfil" type="button" class="dropdown-item"><i class="bi bi-person-gear me-2"></i>Mi perfil</button></li>
                         <li class="solo-super"><button id="btnIrUsuarios" type="button" class="dropdown-item"><i class="bi bi-people me-2"></i>Usuarios <span id="contadorPendientes" class="badge text-bg-warning ms-1" hidden></span></button></li>
                         <li class="solo-super"><a id="linkActividad" href="actividad.html" class="dropdown-item"><i class="bi bi-journal-text me-2"></i>Registro de actividad</a></li>
+                        <li><button type="button" class="dropdown-item" data-cambiar-tema aria-pressed="false"><i class="bi bi-sun me-2" aria-hidden="true"></i><span data-tema-texto>Tema claro</span></button></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><button id="btnSalir" type="button" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Cerrar sesión</button></li>
                     </ul>
@@ -145,7 +148,7 @@
                         <ul class="nav nav-panel" role="tablist">
                     <li class="nav-item">
                         <button class="nav-link active d-inline-flex align-items-center" type="button" role="tab" aria-selected="true" data-bs-toggle="tab" data-bs-target="#panel-variables"
-                                data-titulo="Variables" data-sub="Datos de la API de PRISMA cargados automáticamente y variables personalizadas"><i class="bi bi-sliders2 me-2"></i>Variables</button>
+                                data-titulo="Variables" data-sub="Variables personalizadas: valores propios que se usan en las ecuaciones"><i class="bi bi-sliders2 me-2"></i>Variables</button>
                     </li>
                     <li class="nav-item">
                         <button class="nav-link d-inline-flex align-items-center" type="button" role="tab" aria-selected="false" data-bs-toggle="tab" data-bs-target="#panel-calculos"
@@ -153,11 +156,11 @@
                     </li>
                     <li class="nav-item solo-agregar">
                         <button class="nav-link d-inline-flex align-items-center" type="button" role="tab" aria-selected="false" data-bs-toggle="tab" data-bs-target="#panel-grupos"
-                                data-titulo="Grupos Globales" data-sub="Define los grupos que organizan y suman las métricas Globales"><i class="bi bi-collection me-2"></i>Grupos Globales</button>
+                                data-titulo="Grupos Globales" data-sub="Define los grupos que organizan y suman las métricas"><i class="bi bi-collection me-2"></i>Grupos Globales</button>
                     </li>
                     <li class="nav-item">
                         <button class="nav-link d-inline-flex align-items-center" type="button" role="tab" aria-selected="false" data-bs-toggle="tab" data-bs-target="#panel-comparacion-mensual"
-                                data-titulo="Comparación mensual" data-sub="Compara los resultados mensuales de los grupos Globales"><i class="bi bi-calendar3 me-2"></i>Comparación mensual</button>
+                                data-titulo="Comparación mensual" data-sub="Consulta hasta un mes y revisa cómo cambió cada grupo mes a mes"><i class="bi bi-calendar3 me-2"></i>Comparación mensual</button>
                     </li>
                     <li class="nav-item">
                         <button class="nav-link d-inline-flex align-items-center" type="button" role="tab" aria-selected="false" data-bs-toggle="tab" data-bs-target="#panel-metricas"
@@ -179,7 +182,7 @@
                 <header id="encabezadoSeccion" class="mb-4">
                     <div>
                         <h1 class="h3 fw-bold mb-0" id="tituloSeccion">Variables</h1>
-                        <p class="text-body-secondary mb-0" id="subtituloSeccion">Datos de la API de PRISMA cargados automáticamente y variables personalizadas</p>
+                        <p class="text-body-secondary mb-0" id="subtituloSeccion">Variables personalizadas: valores propios que se usan en las ecuaciones</p>
                     </div>
                 </header>
                 <div id="avisoOrigenProyectos" class="alert alert-warning py-2 small" role="status" hidden></div>
@@ -189,28 +192,10 @@
             <!-- ===== VARIABLES ===== -->
             <div class="tab-pane fade show active vista-admin" id="panel-variables">
                 <div class="admin-indicadores" role="group" aria-label="Resumen de variables">
-                    <article class="panel admin-indicador"><span class="aro" aria-hidden="true"><i class="bi bi-cloud-check"></i></span><div><div class="etiqueta">Variables de PRISMA</div><div id="varTotalPrisma" class="admin-cifra">—</div><div class="nota">Con dato en el proyecto</div></div></article>
                     <article class="panel admin-indicador"><span class="aro aro-verde" aria-hidden="true"><i class="bi bi-check2-circle"></i></span><div><div class="etiqueta">Personalizadas activas</div><div id="varTotalActivas" class="admin-cifra">—</div><div class="nota">Listas para usar</div></div></article>
-                    <article class="panel admin-indicador"><span class="aro aro-morado" aria-hidden="true"><i class="bi bi-lock"></i></span><div><div class="etiqueta">En uso</div><div id="varTotalEnUso" class="admin-cifra">—</div><div class="nota">Bloqueadas por una métrica</div></div></article>
+                    <article class="panel admin-indicador"><span class="aro aro-morado" aria-hidden="true"><i class="bi bi-lock"></i></span><div><div class="etiqueta">En uso</div><div id="varTotalEnUso" class="admin-cifra">—</div><div class="nota">Usadas por métricas activas</div></div></article>
                     <article class="panel admin-indicador"><span class="aro" aria-hidden="true"><i class="bi bi-pause-circle"></i></span><div><div class="etiqueta">Desactivadas</div><div id="varTotalInactivas" class="admin-cifra">—</div><div class="nota">No se usan en cálculos</div></div></article>
                 </div>
-
-                <section class="panel admin-panel" aria-labelledby="tituloFuentesPrisma">
-                    <div class="admin-encabezado">
-                        <div class="admin-titulo">
-                            <span class="aro" aria-hidden="true"><i class="bi bi-cloud-check"></i></span>
-                            <div>
-                                <h2 id="tituloFuentesPrisma">Variables de PRISMA</h2>
-                                <div class="nota">Llegan automáticamente para el proyecto elegido en <strong>Cálculos de métricas por proyecto</strong>. Elige cuáles se pueden usar al crear métricas.</div>
-                            </div>
-                        </div>
-                        <div id="proyectoVariables" class="admin-proyecto" hidden><i class="bi bi-folder2-open" aria-hidden="true"></i><span></span></div>
-                    </div>
-                    <div class="admin-cuerpo">
-                        <div class="nota admin-ayuda"><i class="bi bi-info-circle" aria-hidden="true"></i><span id="estadoFuentesPrisma">Cargando variables del proyecto…</span></div>
-                        <div id="contenedorFuentesPrisma" class="d-grid gap-2"></div>
-                    </div>
-                </section>
 
                 <section class="panel admin-panel" aria-labelledby="tituloVariablesPropias">
                     <div class="admin-encabezado">
@@ -218,7 +203,7 @@
                             <span class="aro aro-morado" aria-hidden="true"><i class="bi bi-sliders2"></i></span>
                             <div>
                                 <h2 id="tituloVariablesPropias">Variables personalizadas</h2>
-                                <div class="nota">Las creas aquí y sirven para todos los proyectos. Si una métrica enviada ya usa una, queda bloqueada.</div>
+                                <div class="nota">Sirven para todos los proyectos. Para desactivar una variable, primero hay que desactivar las métricas activas que la usan. Si una métrica ya la usó, su valor no se puede editar.</div>
                             </div>
                         </div>
                         <button id="btnNuevaVariable" type="button" class="btn admin-boton solo-agregar"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Agregar variable</button>
@@ -261,7 +246,7 @@
                             <thead>
                                 <tr>
                                     <th>N°</th><th>Variable</th><th>Alcance</th><th>Valor</th><th>Creada</th>
-                                    <th>Habilitada</th><th>Modificada por</th><th class="solo-super position-sticky end-0"><span class="visually-hidden">Acciones</span></th>
+                                    <th>Habilitada</th><th>Usada por</th><th>Modificada por</th><th class="solo-super position-sticky end-0"><span class="visually-hidden">Acciones</span></th>
                                 </tr>
                             </thead>
                             <tbody id="tablaVarActivas"></tbody>
@@ -273,7 +258,7 @@
                             <thead>
                                 <tr>
                                     <th>N°</th><th>Variable</th><th>Alcance</th><th>Valor</th><th>Creada</th>
-                                    <th>Desactivada</th><th>Modificada por</th><th class="solo-super position-sticky end-0"><span class="visually-hidden">Acciones</span></th>
+                                    <th>Desactivada</th><th>Usada por</th><th>Modificada por</th><th class="solo-super position-sticky end-0"><span class="visually-hidden">Acciones</span></th>
                                 </tr>
                             </thead>
                             <tbody id="tablaVarInactivas"></tbody>
@@ -330,45 +315,34 @@
                         <div class="admin-titulo">
                             <span class="aro" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
                             <div>
-                                <h2 id="tituloTablaComparacionMensual">Comparación por grupo Global</h2>
-                                <div class="nota">Compara dos periodos (mes y año) y revisa el total y la diferencia por grupo.</div>
+                                <h2 id="tituloTablaComparacionMensual">Evolución mensual por grupo</h2>
+                                <div class="nota">Elige hasta qué mes consultar y cuántos meses ver: los meses van siempre en orden y nunca pasan del mes actual.</div>
                             </div>
                         </div>
                     </div>
                     <form id="formComparacionMensual" class="comparacion">
-                        <fieldset class="periodo periodo-a">
-                            <legend class="periodo-titulo"><span class="aro" aria-hidden="true">A</span>Periodo A</legend>
-                            <div class="periodo-campos">
-                                <div>
-                                    <label class="form-label" for="mesComparacionA">Mes</label>
-                                    <select id="mesComparacionA" class="form-select" aria-label="Mes periodo A">
-                                        <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="form-label" for="anioComparacionA">Año</label>
-                                    <input id="anioComparacionA" class="form-control" type="number" min="1900" max="2100" aria-label="Año periodo A" required>
-                                </div>
-                            </div>
-                        </fieldset>
-                        <span class="comparacion-vs" aria-hidden="true">vs</span>
-                        <fieldset class="periodo periodo-b">
-                            <legend class="periodo-titulo"><span class="aro" aria-hidden="true">B</span>Periodo B</legend>
-                            <div class="periodo-campos">
-                                <div>
-                                    <label class="form-label" for="mesComparacionB">Mes</label>
-                                    <select id="mesComparacionB" class="form-select" aria-label="Mes periodo B">
-                                        <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="form-label" for="anioComparacionB">Año</label>
-                                    <input id="anioComparacionB" class="form-control" type="number" min="1900" max="2100" aria-label="Año periodo B" required>
-                                </div>
-                            </div>
-                        </fieldset>
-                        <button id="btnCargarComparacionMensual" class="btn admin-boton" type="submit"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Comparar</button>
-                        <p class="comparacion-ayuda nota"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Ejemplos: <strong>Enero 2026</strong> vs <strong>Abril 2026</strong> (mismo año) o <strong>Noviembre 2025</strong> vs <strong>Noviembre 2026</strong> (entre años). Usa periodos donde existan mediciones en PRISMA.</span></p>
+                        <div>
+                            <label class="form-label" for="hastaComparacion">Consultar hasta</label>
+                            <input id="hastaComparacion" class="form-control" type="month" required>
+                        </div>
+                        <div>
+                            <label class="form-label" for="mesesComparacion">Meses a mostrar</label>
+                            <select id="mesesComparacion" class="form-select">
+                                <option value="3">Últimos 3 meses</option>
+                                <option value="6" selected>Últimos 6 meses</option>
+                                <option value="12">Últimos 12 meses</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="nivelComparacion">Nivel de detalle</label>
+                            <select id="nivelComparacion" class="form-select">
+                                <option value="">Todos los niveles</option>
+                                <option value="3">Detalle global</option>
+                                <option value="2">Detalle por iniciativa</option>
+                            </select>
+                        </div>
+                        <button id="btnCargarComparacionMensual" class="btn admin-boton" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Consultar</button>
+                        <p class="comparacion-ayuda nota"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Ejemplo: hasta <strong>diciembre 2026</strong> con 6 meses muestra de julio a diciembre. Cada mes se compara con el anterior.</span></p>
                     </form>
                     <div id="retroComparacionMensual" class="comparacion-mensual-retro" data-tipo="info" role="status" aria-live="polite"></div>
                     <div id="comparacionMensualTabla" class="comparacion-mensual-resultado table-responsive"></div>
@@ -415,79 +389,71 @@
                         <button type="button" id="btnCancelarMetrica" class="btn-close" aria-label="Cerrar editor" title="Cerrar editor"></button>
                     </div>
                     <div class="admin-cuerpo">
-                        <div class="metrica-editor">
-                            <div>
-                                <div class="metrica-bloque">
-                                    <h3 class="metrica-bloque-titulo"><i class="bi bi-card-text" aria-hidden="true"></i>Datos de la métrica</h3>
-                                    <div class="metrica-campos">
-                                        <div class="completo">
-                                            <label for="metNombre" class="form-label">Nombre de la métrica</label>
-                                            <input id="metNombre" type="text" class="form-control" maxlength="100">
-                                        </div>
-                                        <div class="completo">
-                                            <label for="metDescripcion" class="form-label">Descripción</label>
-                                            <textarea id="metDescripcion" class="form-control" rows="2" maxlength="500"></textarea>
-                                        </div>
+                        <div class="metrica-datos">
+                            <div class="metrica-bloque">
+                                <h3 class="metrica-bloque-titulo"><i class="bi bi-card-text" aria-hidden="true"></i>Datos de la métrica</h3>
+                                <div class="metrica-campos">
+                                    <div class="completo">
+                                        <label for="metNombre" class="form-label">Nombre de la métrica</label>
+                                        <input id="metNombre" type="text" class="form-control" maxlength="100">
                                     </div>
-                                </div>
-                                <div class="metrica-bloque">
-                                    <h3 class="metrica-bloque-titulo"><i class="bi bi-layers" aria-hidden="true"></i>Dónde y cómo se muestra</h3>
-                                    <div class="metrica-campos">
-                                        <div>
-                                            <label for="metCapa" class="form-label">Nivel de ahorro</label>
-                                            <select id="metCapa" class="form-select" required aria-describedby="ayudaNivelAhorro">
-                                                <option value="1">Ahorro por ejecución</option>
-                                                <option value="2">Ahorro por iniciativa</option>
-                                                <option value="3">Ahorro global</option>
-                                            </select>
-                                            <div id="ayudaNivelAhorro" class="form-text">Por ejecución: detalle de cada ejecución. Por iniciativa: acumulado de cada iniciativa. Global: total de todas las iniciativas.</div>
-                                        </div>
-                                        <div>
-                                            <label for="metTipoResultado" class="form-label">Tipo de resultado</label>
-                                            <select id="metTipoResultado" class="form-select" required>
-                                                <option value="">Elige cómo se mostrará el resultado</option>
-                                                <option value="global">Global — sumar esta métrica entre proyectos</option>
-                                                <option value="unica">Única — mostrar solo su resultado por proyecto</option>
-                                            </select>
-                                        </div>
-                                        <div class="completo form-text mt-0">Las métricas Globales se suman dentro del grupo que selecciones. Las Únicas se muestran por separado.</div>
-                                        <div id="grupoGlobalCampo" class="completo" hidden>
-                                            <label for="metGrupoGlobal" class="form-label">Grupo Global</label>
-                                            <select id="metGrupoGlobal" class="form-select">
-                                                <option value="">Selecciona un grupo</option>
-                                            </select>
-                                            <div id="ayudaGrupoGlobal" class="form-text">Todos los resultados guardados en el grupo se sumarán en el Resumen.</div>
-                                        </div>
+                                    <div class="completo">
+                                        <label for="metDescripcion" class="form-label">Descripción</label>
+                                        <textarea id="metDescripcion" class="form-control" rows="2" maxlength="500"></textarea>
                                     </div>
-                                </div>
-                                <div class="metrica-bloque">
-                                    <h3 class="metrica-bloque-titulo"><i class="bi bi-braces" aria-hidden="true"></i><label for="metEcuacion">Ecuación</label></h3>
-                                    <textarea id="metEcuacion" class="form-control metrica-ecuacion" rows="4" maxlength="500" placeholder="Ejemplo: Horas manuales * Valor hora"></textarea>
-                                    <div class="form-text">Escríbela o pulsa los elementos de la lista para insertarlos.</div>
                                 </div>
                             </div>
-                            <aside class="elementos" aria-label="Elementos disponibles para la ecuación">
-                                <h3 class="metrica-bloque-titulo"><i class="bi bi-puzzle" aria-hidden="true"></i>Elementos para la ecuación</h3>
-                                <div class="elementos-grupo">
-                                    <label for="metFuenteVariables" class="form-label">Fuente de variables</label>
-                                    <select id="metFuenteVariables" class="form-select">
-                                        <option value="prisma_api">API de PRISMA</option>
-                                    </select>
-                                    <div id="ayudaFuenteVariables" class="form-text">Variables leídas de la API de PRISMA. Las variables personalizadas también están disponibles.</div>
+                            <div class="metrica-bloque">
+                                <h3 class="metrica-bloque-titulo"><i class="bi bi-layers" aria-hidden="true"></i>Dónde se muestra</h3>
+                                <div class="metrica-campos">
+                                    <div class="completo">
+                                        <label for="metCapa" class="form-label">Nivel de detalle</label>
+                                        <select id="metCapa" class="form-select" required aria-describedby="ayudaNivelDetalle">
+                                            <option value="3">Detalle global</option>
+                                            <option value="2">Detalle por iniciativa</option>
+                                        </select>
+                                        <div id="ayudaNivelDetalle" class="form-text">Detalle global: se suma con todas las iniciativas y también se ve en el detalle de su iniciativa. Detalle por iniciativa: solo se ve en su iniciativa.</div>
+                                    </div>
+                                    <div class="completo">
+                                        <label for="metGrupoGlobal" class="form-label">Grupo</label>
+                                        <select id="metGrupoGlobal" class="form-select" required>
+                                            <option value="">Selecciona un grupo</option>
+                                        </select>
+                                        <div id="ayudaGrupoGlobal" class="form-text">Los resultados de un mismo grupo se suman en el Resumen.</div>
+                                    </div>
                                 </div>
-                                <div class="elementos-grupo">
-                                    <div class="elementos-titulo">Variables disponibles</div>
-                                    <div id="chipsVariables"></div>
+                            </div>
+                        </div>
+                        <div class="metrica-formula">
+                            <div class="metrica-bloque formula-ecuacion">
+                                <h3 class="metrica-bloque-titulo"><i class="bi bi-braces" aria-hidden="true"></i><label for="metEcuacion">Ecuación</label></h3>
+                                <textarea id="metEcuacion" class="form-control metrica-ecuacion" rows="5" maxlength="500" placeholder="Ejemplo: api_ejecuciones_exitosas * minutos_ejecucion_automatizada / 60"></textarea>
+                                <div class="form-text">Escríbela o pulsa una variable, una métrica o un operador para insertarlo.</div>
+                                <section class="recuadro" aria-labelledby="tituloOperadores">
+                                    <h4 id="tituloOperadores" class="recuadro-titulo" style="--color:#5f7a8c">Operadores</h4>
+                                    <div id="chipsOperadores" class="recuadro-chips"></div>
+                                </section>
+                            </div>
+                            <section class="metrica-bloque elementos-panel" aria-labelledby="tituloElementos">
+                                <h3 id="tituloElementos" class="metrica-bloque-titulo"><i class="bi bi-grid" aria-hidden="true"></i>Disponibles en <span id="elementosProyecto" class="elementos-proyecto"></span></h3>
+                                <div class="elementos-pestanas" role="tablist" aria-label="Tipo de elemento">
+                                    <button type="button" class="elementos-pestana" role="tab" data-tipo="metricas" aria-selected="true">
+                                        <i class="bi bi-calculator" aria-hidden="true"></i>Métricas del proyecto<span class="elementos-cuenta" data-cuenta="metricas">0</span>
+                                    </button>
+                                    <button type="button" class="elementos-pestana" role="tab" data-tipo="personalizadas" aria-selected="false">
+                                        <i class="bi bi-sliders" aria-hidden="true"></i>Personalizadas<span class="elementos-cuenta" data-cuenta="personalizadas">0</span>
+                                    </button>
+                                    <button type="button" class="elementos-pestana" role="tab" data-tipo="ejecuciones" aria-selected="false" title="Datos de las ejecuciones que PRISMA recibe de los bots">
+                                        <i class="bi bi-play-circle" aria-hidden="true"></i>Ejecuciones<span class="elementos-cuenta" data-cuenta="ejecuciones">0</span>
+                                    </button>
                                 </div>
-                                <div class="elementos-grupo">
-                                    <div class="elementos-titulo" style="--color:#20c964">Métricas activas del proyecto</div>
-                                    <div id="chipsMetricas"></div>
+                                <div class="elementos-busqueda">
+                                    <i class="bi bi-search" aria-hidden="true"></i>
+                                    <input type="search" id="buscarElemento" class="form-control form-control-sm" placeholder="Buscar en esta pestaña" aria-label="Buscar en esta pestaña" autocomplete="off">
                                 </div>
-                                <div class="elementos-grupo">
-                                    <div class="elementos-titulo" style="--color:#5f7a8c">Operadores (+, −, ×, ÷, %, potencia y paréntesis)</div>
-                                    <div id="chipsOperadores"></div>
-                                </div>
-                            </aside>
+                                <div id="elementosLista" class="elementos-lista" role="tabpanel" aria-live="polite"></div>
+                                <p class="elementos-ayuda">Pulsa un recuadro para insertarlo en la ecuación.</p>
+                            </section>
                         </div>
                         <div id="resultadoPrevia" class="table-responsive metrica-previa" hidden></div>
                     </div>
@@ -515,7 +481,7 @@
                         <dl class="revision-datos">
                             <div><dt>Proyecto</dt><dd id="recProyecto"></dd></div>
                             <div><dt>Métrica</dt><dd id="recNombre"></dd></div>
-                            <div><dt>Tipo de resultado</dt><dd id="recTipoResultado"></dd></div>
+                            <div><dt>Nivel de detalle</dt><dd id="recTipoResultado"></dd></div>
                             <div class="completo"><dt>Ecuación</dt><dd><code id="recEcuacion"></code></dd></div>
                         </dl>
                         <div class="revision-fila">
@@ -813,6 +779,24 @@
     </div>
 
     <!-- ===== MODAL: confirmar acciones ===== -->
+    <div class="modal fade" id="modalUsoVariable" tabindex="-1" aria-hidden="true" aria-labelledby="usoVariableTitulo">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-usuario">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="modal-usuario-titulo"><span class="aro" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
+                        <div><h5 id="usoVariableTitulo" class="modal-title">Métricas que usan <code id="usoVariableNombre"></code></h5>
+                        <div id="usoVariableResumen" class="nota"></div></div></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="usoVariableLista"></div>
+                <div class="modal-footer">
+                    <span class="nota me-auto">Pasa el cursor sobre un código para ver el nombre completo del proyecto.</span>
+                    <button type="button" class="btn admin-boton-secundario" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="modalConfirmar" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-usuario">
             <div class="modal-content">
@@ -831,6 +815,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../js/toast.js"></script>
-    <script src="../js/admin/panel.js?v=20261203-niveles"></script>
+    <script src="../js/admin/panel.js?v=20261203-ejecuciones"></script>
 </body>
 </html>

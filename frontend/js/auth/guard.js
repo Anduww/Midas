@@ -1,15 +1,37 @@
 const API_GUARD = "http://localhost:3000";
 let validacionAccesoActual = 0;
 let redireccionAccesoEnCurso = false;
+// Al recargar o salir, el navegador cancela las consultas en curso: eso no es un error de sesión
+let paginaSaliendo = false;
+window.addEventListener("pagehide", () => { paginaSaliendo = true; });
+window.addEventListener("beforeunload", () => { paginaSaliendo = true; });
 
 document.documentElement.style.visibility = "hidden";
 
+function mostrarPaginaProtegida() {
+    document.documentElement.style.visibility = "";
+}
+
+// Solo se cierra la sesión cuando el servidor dice que el token ya no sirve (401)
 function irALoginPorAcceso() {
     if (redireccionAccesoEnCurso) return;
     redireccionAccesoEnCurso = true;
     sessionStorage.removeItem("token");
     sessionStorage.removeItem("usuario");
     window.location.replace("../auth/login.html");
+}
+
+function usuarioGuardado() {
+    try {
+        return JSON.parse(sessionStorage.getItem("usuario")) || null;
+    } catch {
+        return null;
+    }
+}
+
+function rolPermitido(usuario) {
+    const rolRequerido = document.documentElement.dataset.requiredRole;
+    return !rolRequerido || (usuario && usuario.rol === rolRequerido);
 }
 
 async function validarAccesoProtegido() {
@@ -20,40 +42,52 @@ async function validarAccesoProtegido() {
         return;
     }
 
+    // Si ya se conoce al usuario y su rol sirve, la página se muestra de inmediato
+    // y la sesión se confirma con el servidor en segundo plano.
+    if (rolPermitido(usuarioGuardado())) mostrarPaginaProtegida();
+
+    let respuesta;
     try {
-        const respuesta = await fetch(API_GUARD + "/yo", {
+        respuesta = await fetch(API_GUARD + "/yo", {
             headers: { Authorization: "Bearer " + token },
             cache: "no-store"
         });
-        if (validacion !== validacionAccesoActual) return;
-        if (respuesta.status === 401) {
-            irALoginPorAcceso();
-            return;
-        }
-        if (!respuesta.ok) {
-            console.error("No se pudo validar el acceso a la página (HTTP " + respuesta.status + ").");
-            irALoginPorAcceso();
-            return;
-        }
-
-        const usuario = await respuesta.json();
-        const rolRequerido = document.documentElement.dataset.requiredRole;
-        if (rolRequerido && usuario.rol !== rolRequerido) {
-            window.location.replace("panel.html");
-            return;
-        }
-
-        sessionStorage.setItem("usuario", JSON.stringify(usuario));
-        document.documentElement.style.visibility = "";
     } catch (error) {
-        console.error("No se pudo validar el acceso a la página:", error);
-        irALoginPorAcceso();
+        // Servidor apagado, reiniciándose o consulta cancelada al recargar: se conserva la sesión.
+        // La página mostrará su propio aviso de conexión.
+        if (!paginaSaliendo) console.warn("No se pudo confirmar la sesión con el servidor:", error);
+        if (!paginaSaliendo && validacion === validacionAccesoActual) mostrarPaginaProtegida();
+        return;
     }
+    if (validacion !== validacionAccesoActual || paginaSaliendo) return;
+
+    if (respuesta.status === 401) {
+        irALoginPorAcceso();
+        return;
+    }
+    if (!respuesta.ok) {
+        console.warn("No se pudo confirmar la sesión (HTTP " + respuesta.status + "). Se conserva la sesión.");
+        mostrarPaginaProtegida();
+        return;
+    }
+
+    const usuario = await respuesta.json().catch(() => null);
+    if (!usuario) {
+        mostrarPaginaProtegida();
+        return;
+    }
+    if (!rolPermitido(usuario)) {
+        window.location.replace("panel.html");
+        return;
+    }
+
+    sessionStorage.setItem("usuario", JSON.stringify(usuario));
+    mostrarPaginaProtegida();
 }
 
 window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
-    document.documentElement.style.visibility = "hidden";
+    paginaSaliendo = false;
     validarAccesoProtegido();
 });
 
