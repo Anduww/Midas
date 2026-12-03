@@ -6,10 +6,11 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const rateLimit = require("express-rate-limit");
-const { crearSincronizacionPrisma, prepararTablasPrisma } = require("./prismaSync");
+const { crearSincronizacionPrisma, prepararTablasPrisma, diaPrisma, primerDiaMes } = require("./prismaSync");
 const { consultarFuenteApiPrisma, fuenteNoDisponible } = require("./prismaVariables");
 const { ErrorEcuacion, ErrorSinDato, construirContexto, evaluar } = require("./ecuaciones");
-const { crearProyectosPrisma, idsDeLaCopia, horasMensuales, coberturaAnual } = require("./prismaProyectos");
+const { crearProyectosPrisma, idsDeLaCopia, horasMensuales } = require("./prismaProyectos");
+const { NIVELES, capaGlobal, capaIniciativa } = require("./capas");
 
 // ---------- CONFIGURACIÓN OBLIGATORIA ----------
 // Si falta algo en el .env, el servidor avisa y no arranca
@@ -242,6 +243,8 @@ const pool = new Pool({
     database: process.env.DB_NAME,
     password: process.env.DB_PASSWORD,
     port: process.env.DB_PORT,
+    // Mantiene las conexiones abiertas 5 min: reabrir una cuesta 300-1000 ms en cada consulta
+    idleTimeoutMillis: 300000,
 });
 
 // Conexión a PRISMA (solo lectura). Si en el .env no hay PRISMA_DB_*, se usa la copia
@@ -254,7 +257,8 @@ const prismaPool = new Pool({
     password: process.env.PRISMA_DB_PASSWORD || process.env.DB_PASSWORD,
     port: process.env.PRISMA_DB_PORT || process.env.DB_PORT,
     // Esquema donde están las tablas de PRISMA: "prisma" en la copia, "public" en la base real
-    options: "-c search_path=" + ESQUEMA_PRISMA + " -c default_transaction_read_only=on"
+    options: "-c search_path=" + ESQUEMA_PRISMA + " -c default_transaction_read_only=on",
+    idleTimeoutMillis: 300000
 });
 const PRISMA_REAL = Boolean(process.env.PRISMA_DB_NAME);
 
@@ -336,8 +340,10 @@ async function prepararEsquema() {
         ADD COLUMN IF NOT EXISTS desactivada_por VARCHAR(100)`);
 
     await pool.query("UPDATE public.metrica SET capa = 3 WHERE capa IS NULL");
+    // El nivel "por ejecución" (1) ya no existe: lo que hubiera pasa a "por iniciativa" (2)
+    await pool.query("UPDATE public.metrica SET capa = 2 WHERE capa = 1");
     await pool.query(`ALTER TABLE public.metrica
-        ALTER COLUMN capa SET DEFAULT 1,
+        ALTER COLUMN capa SET DEFAULT 2,
         ALTER COLUMN capa SET NOT NULL`);
 
     await pool.query(`UPDATE public.metrica m
@@ -357,7 +363,18 @@ async function prepararEsquema() {
         CHECK (tipo_resultado IN ('global', 'unica'))`);
     await pool.query("ALTER TABLE public.metrica DROP CONSTRAINT IF EXISTS metrica_capa_check");
     await pool.query(`ALTER TABLE public.metrica
-        ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 1 AND 3)`);
+        ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 2 AND 3)`);
+
+    // Tipos de cambio desde el dólar, editables a mano desde el Inicio
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.tipo_cambio (
+        moneda VARCHAR(3) PRIMARY KEY,
+        tasa NUMERIC(18,6) NOT NULL CHECK (tasa > 0),
+        actualizado_en TIMESTAMP NOT NULL DEFAULT NOW(),
+        actualizado_por INTEGER
+    )`);
+    for (const [moneda, tasa] of Object.entries(TASAS_INICIALES)) {
+        await pool.query("INSERT INTO public.tipo_cambio (moneda, tasa) VALUES ($1, $2) ON CONFLICT (moneda) DO NOTHING", [moneda, tasa]);
+    }
 
     await pool.query(`CREATE TABLE IF NOT EXISTS public.grupo_metrica_global (
         id SERIAL PRIMARY KEY,
@@ -671,6 +688,13 @@ const SQL_EN_USO = `EXISTS (
     WHERE m.estado <> 'borrador'
       AND lower(v.nombre) = ANY (m.variables_usadas))`;
 
+// Métricas activas que usan la variable: mientras haya alguna, no se puede desactivar
+const SQL_USADA_POR = `COALESCE((
+    SELECT json_agg(json_build_object('id', m.id, 'nombre', m.nombre, 'proyecto', m.proyecto_nombre)
+                    ORDER BY lower(m.nombre), m.id)
+    FROM public.metrica m
+    WHERE m.estado = 'activa' AND lower(v.nombre) = ANY (m.variables_usadas)), '[]'::json)`;
+
 async function variableEnUso(id) {
     const r = await pool.query(`SELECT ${SQL_EN_USO} AS en_uso FROM public.variables v WHERE v.id = $1`, [id]);
     return r.rowCount > 0 && r.rows[0].en_uso;
@@ -697,6 +721,7 @@ app.get("/variables", verificarToken, async (req, res) => {
         const result = await pool.query(
             `SELECT v.id, v.nombre, v.valor, v.pais_codigo,
                     v.proyecto_id, v.proyecto_nombre, ${SQL_EN_USO} AS en_uso,
+                    ${SQL_USADA_POR} AS usada_por,
                     v.habilitada, v.creado_en, v.editado_en, v.habilitada_en,
                     uc.nombre AS creado_por, um.nombre AS modificado_por
              FROM public.variables v
@@ -796,13 +821,24 @@ app.put("/variables/:id", verificarToken, soloSuper, async (req, res) => {
     }
 });
 
-// Desactivar o reactivar: solo admin_super y solo si ninguna métrica enviada la usa
+// Desactivar o reactivar: solo admin_super. Para desactivar, ninguna métrica activa puede usarla:
+// si alguna la usa, se devuelve la lista de las que faltan por desactivar
 function cambiarEstadoVariable(habilitada) {
     return async (req, res) => {
         try {
             const id = idValido(req.params.id);
             if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
-            if (await variableEnUso(id)) return res.status(409).json({ mensaje: MSG_BLOQUEADA });
+            if (!habilitada) {
+                const r = await pool.query(`SELECT ${SQL_USADA_POR} AS usada_por FROM public.variables v WHERE v.id = $1`, [id]);
+                const usadaPor = r.rowCount ? r.rows[0].usada_por : [];
+                if (usadaPor.length) {
+                    return res.status(409).json({
+                        mensaje: "Primero desactiva " + (usadaPor.length === 1 ? "la métrica que la usa: " : "las " + usadaPor.length + " métricas que la usan: ") +
+                            usadaPor.map(m => m.nombre + (m.proyecto ? " (" + m.proyecto + ")" : "")).join(", "),
+                        metricas: usadaPor
+                    });
+                }
+            }
 
             const result = await pool.query(
                 `UPDATE public.variables
@@ -957,21 +993,19 @@ async function datosMetrica(body) {
     const ecuacion = textoLimpio(body.ecuacion);
     const descripcion = textoLimpio(body.descripcion);
     const proyecto = idValido(body.proyecto_id);
-    const tipoResultado = body.tipo_resultado;
-    const capa = body.capa === undefined ? 1 : Number(body.capa);
-    const grupoGlobal = tipoResultado === "global" ? idValido(body.grupo_global_id) : null;
+    // Todas las métricas son Globales: se suman dentro de su grupo
+    const tipoResultado = "global";
+    const capa = body.capa === undefined ? 3 : Number(body.capa);
+    const grupoGlobal = idValido(body.grupo_global_id);
 
     if (proyecto === null) return { error: "Elige un proyecto" };
     if (!nombre) return { error: "El nombre de la métrica es obligatorio" };
     if (nombre.length > 100) return { error: "El nombre no puede superar 100 caracteres" };
-    if (tipoResultado !== "global" && tipoResultado !== "unica") {
-        return { error: "Elige si el resultado de la métrica será Global o Único" };
+    if (capa !== 2 && capa !== 3) {
+        return { error: "Elige un nivel de detalle válido: global o por iniciativa" };
     }
-    if (!Number.isInteger(capa) || capa < 1 || capa > 3) {
-        return { error: "Elige un nivel de ahorro válido: por ejecución, por iniciativa o global" };
-    }
-    if (tipoResultado === "global" && grupoGlobal === null) {
-        return { error: "Asigna la métrica Global a un grupo" };
+    if (grupoGlobal === null) {
+        return { error: "Asigna la métrica a un grupo" };
     }
     if (!TABLA_REGEX.test(tabla)) {
         return { error: "El nombre de la tabla debe empezar con letra y usar solo minúsculas, números y guion bajo (3 a 63 caracteres). Ej: ahorro_horas_proyecto" };
@@ -1086,7 +1120,17 @@ async function obtenerResumenDashboard() {
         }
     });
 
+    let inicioContador = null;
+    try {
+        const r = await pool.query(`SELECT min(fecha_implementacion)::date::text AS inicio
+            FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL`);
+        inicioContador = r.rows[0].inicio;
+    } catch (error) {
+        console.error("No se pudo leer la fecha de inicio del contador:", error.message);
+    }
+
     const resumen = {
+        inicio_contador: inicioContador,
         total_metricas: metricas.rows.length,
         total_proyectos: new Set(metricas.rows.map(metrica => metrica.proyecto_id).filter(id => id !== null)).size,
         proyectos_prisma: proyectos ? proyectos.length : null,
@@ -1096,6 +1140,88 @@ async function obtenerResumenDashboard() {
     return resumen;
 }
 
+// ---------- TIPOS DE CAMBIO (para mostrar el ahorro en la moneda de cada país) ----------
+// El ahorro se calcula en dólares. Por ahora cada tasa se escribe a mano desde el Inicio;
+// los valores iniciales son solo de referencia.
+const TASAS_INICIALES = {
+    USD: 1, ARS: 1450, BRL: 5.4, CAD: 1.4, CLP: 940, COP: 3900, CRC: 505, GTQ: 7.67, MXN: 18.5, PEN: 3.4, UYU: 40
+};
+
+async function obtenerTiposCambio() {
+    const r = await pool.query(
+        `SELECT t.moneda, t.tasa, t.actualizado_en, u.nombre AS actualizado_por
+         FROM public.tipo_cambio t LEFT JOIN public.usuarios u ON u.id = t.actualizado_por
+         ORDER BY t.moneda`);
+    return {
+        base: "USD",
+        fuente: "manual",
+        tasas: Object.fromEntries(r.rows.map(f => [f.moneda, Number(f.tasa)])),
+        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa) }))
+    };
+}
+
+app.get("/tipos-cambio", verificarToken, async (req, res) => {
+    try {
+        res.set("Cache-Control", "private, max-age=0, must-revalidate");
+        res.json(await obtenerTiposCambio());
+    } catch (error) {
+        console.error("No se pudieron entregar los tipos de cambio:", error);
+        res.status(500).json({ mensaje: "No se pudieron cargar los tipos de cambio" });
+    }
+});
+
+// Cambiar una tasa: admin_super y admin. El dólar siempre vale 1
+app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) => {
+    try {
+        const moneda = String(req.params.moneda || "").toUpperCase();
+        if (!Object.hasOwn(TASAS_INICIALES, moneda)) return res.status(404).json({ mensaje: "Moneda no encontrada" });
+        if (moneda === "USD") return res.status(400).json({ mensaje: "El dólar es la moneda base: siempre vale 1" });
+        const tasa = numeroDecimal((req.body || {}).tasa);
+        if (tasa === null || tasa <= 0) return res.status(400).json({ mensaje: "Escribe un valor mayor que cero" });
+        await pool.query(
+            `UPDATE public.tipo_cambio SET tasa = $1, actualizado_en = NOW(), actualizado_por = $2 WHERE moneda = $3`,
+            [tasa, req.user.id, moneda]);
+        res.locals.mensajeLogSistema = "Tipo de cambio " + moneda + " actualizado a " + tasa;
+        res.json(await obtenerTiposCambio());
+    } catch (error) {
+        console.error("No se pudo guardar el tipo de cambio:", error);
+        res.status(500).json({ mensaje: "No se pudo guardar el tipo de cambio" });
+    }
+});
+
+// ---------- CAPAS COMO API (solo lectura, mismo token que el resto) ----------
+// ?moneda=COP convierte los grupos de ahorro con el tipo de cambio guardado en MIDAS
+async function monedaPedida(req) {
+    const codigo = String(req.query.moneda || "USD").toUpperCase();
+    if (codigo === "USD") return null;
+    const r = await pool.query("SELECT tasa FROM public.tipo_cambio WHERE moneda = $1", [codigo]);
+    if (!r.rowCount) throw Object.assign(new Error("Moneda no disponible: " + codigo), { estado: 400 });
+    return { codigo, tasa: Number(r.rows[0].tasa) };
+}
+
+function rutaCapa(construir) {
+    return async (req, res) => {
+        try {
+            const [resumen, moneda] = await Promise.all([obtenerResumenDashboard(), monedaPedida(req)]);
+            res.set("Cache-Control", "private, max-age=0, must-revalidate");
+            res.json(construir(resumen.metricas, moneda, req));
+        } catch (error) {
+            if (error.estado) return res.status(error.estado).json({ mensaje: error.message });
+            console.error("No se pudo consultar la capa:", error);
+            res.status(500).json({ mensaje: "No se pudo consultar la capa" });
+        }
+    };
+}
+
+app.get("/api/capas", verificarToken, (req, res) => res.json({ niveles: NIVELES }));
+app.get("/api/capas/global", verificarToken, rutaCapa((metricas, moneda) => capaGlobal(metricas, moneda)));
+app.get("/api/capas/iniciativa", verificarToken, rutaCapa((metricas, moneda) => capaIniciativa(metricas, moneda)));
+app.get("/api/capas/iniciativa/:proyectoId", verificarToken, rutaCapa((metricas, moneda, req) => {
+    const datos = capaIniciativa(metricas, moneda, req.params.proyectoId);
+    if (!datos.iniciativas.length) throw Object.assign(new Error("La iniciativa no tiene métricas activas"), { estado: 404 });
+    return { ...datos, iniciativa: datos.iniciativas[0], iniciativas: undefined };
+}));
+
 app.get("/dashboard/resumen", verificarToken, async (req, res) => {
     try {
         const resumen = await obtenerResumenDashboard();
@@ -1104,6 +1230,114 @@ app.get("/dashboard/resumen", verificarToken, async (req, res) => {
     } catch (error) {
         console.error("No se pudo generar el resumen del dashboard:", error);
         res.status(500).json({ mensaje: "No se pudo cargar el resumen" });
+    }
+});
+
+// Detalle por ejecución (solo en el Resumen): lo que PRISMA entregó en GET /api/v1/ejecuciones.
+// El detalle se conserva el mes en curso; un mes ya cerrado muestra su resultado guardado (prisma_ejecucion_cierre).
+const ESTATUS_EJECUCION = ["EXITOSA", "FALLIDA", "PARCIAL", "CANCELADA", "TIMEOUT"];
+const FILAS_POR_PAGINA_EJECUCIONES = 50;
+
+app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
+    try {
+        const mesActual = primerDiaMes(diaPrisma(new Date()), 0).slice(0, 7);
+        const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.mes || "")) ? String(req.query.mes) : mesActual;
+        const codigo = req.query.iniciativa ? String(req.query.iniciativa).slice(0, 40).toUpperCase() : null;
+        const estatus = ESTATUS_EJECUCION.includes(String(req.query.estatus || "").toUpperCase())
+            ? String(req.query.estatus).toUpperCase() : null;
+        const pagina = Math.max(1, Number.parseInt(req.query.pagina, 10) || 1);
+        const inicio = mes + "-01";
+        const fin = primerDiaMes(inicio, 1);
+
+        // Filtros comunes del detalle: $1 inicio, $2 fin, $3 código, $4 estatus
+        const filtro = `e.dia >= $1::date AND e.dia < $2::date
+            AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
+        const params = [inicio, fin, codigo, estatus];
+
+        const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura] = await Promise.all([
+            pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id
+                        FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
+            pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
+                               COUNT(*) FILTER (WHERE e.estatus = 'EXITOSA')::int AS exitosas,
+                               COUNT(*) FILTER (WHERE e.estatus = 'FALLIDA')::int AS fallidas,
+                               COUNT(*) FILTER (WHERE e.estatus = 'PARCIAL')::int AS parciales,
+                               COUNT(*) FILTER (WHERE e.estatus = 'CANCELADA')::int AS canceladas,
+                               COUNT(*) FILTER (WHERE e.estatus = 'TIMEOUT')::int AS timeout,
+                               SUM(e.cantidad)::float AS cantidad, SUM(e.tiempo_ejecucion)::float AS duracion_total,
+                               MAX(e.fecha_ejecucion) AS ultima_ejecucion
+                        FROM public.prisma_ejecucion e WHERE ${filtro} GROUP BY 1`, params),
+            pool.query(`SELECT upper(codigo) AS codigo, total, exitosas, fallidas, parciales, canceladas, timeout,
+                               cantidad::float AS cantidad, duracion_total, ultima_ejecucion, dias_leidos, cerrado_en
+                        FROM public.prisma_ejecucion_cierre
+                        WHERE mes = $1::date AND ($2::text IS NULL OR upper(codigo) = $2)`, [inicio, codigo]),
+            pool.query(`SELECT upper(e.codigo) AS codigo, e.fecha_ejecucion, e.fecha_recepcion, e.tiempo_ejecucion,
+                               e.estatus, e.cantidad::float AS cantidad, e.detalle
+                        FROM public.prisma_ejecucion e WHERE ${filtro}
+                        ORDER BY e.fecha_ejecucion DESC NULLS LAST, e.id DESC
+                        LIMIT ${FILAS_POR_PAGINA_EJECUCIONES} OFFSET $5`, [...params, (pagina - 1) * FILAS_POR_PAGINA_EJECUCIONES]),
+            pool.query(`SELECT COUNT(*)::int AS n FROM public.prisma_ejecucion e WHERE ${filtro}`, params),
+            pool.query(`SELECT to_char(mes, 'YYYY-MM') AS mes FROM (
+                            SELECT date_trunc('month', dia) AS mes FROM public.prisma_ejecucion_lote
+                            UNION SELECT mes FROM public.prisma_ejecucion_cierre) m ORDER BY 1 DESC`),
+            pool.query(`SELECT MAX(leido_en) AS leido_en FROM public.prisma_ejecucion_lote`)
+        ]);
+
+        const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
+        const conNombre = fila => ({
+            ...fila,
+            nombre: nombres.get(fila.codigo)?.nombre || null,
+            pais: nombres.get(fila.codigo)?.pais || null,
+            proyecto_id: nombres.get(fila.codigo)?.proyecto_id || null
+        });
+        // Por iniciativa: lo del detalle y, si el mes ya cerró, su resultado guardado
+        const resumenPorCodigo = new Map();
+        const sumar = (fila, origen) => {
+            const previo = resumenPorCodigo.get(fila.codigo);
+            if (!previo) { resumenPorCodigo.set(fila.codigo, { ...fila, origen }); return; }
+            ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { previo[k] += fila[k]; });
+            previo.cantidad = previo.cantidad === null && fila.cantidad === null ? null : (previo.cantidad || 0) + (fila.cantidad || 0);
+            previo.duracion_total = (previo.duracion_total || 0) + (fila.duracion_total || 0);
+            if (fila.ultima_ejecucion && (!previo.ultima_ejecucion || fila.ultima_ejecucion > previo.ultima_ejecucion)) {
+                previo.ultima_ejecucion = fila.ultima_ejecucion;
+            }
+            previo.origen = "ambos";
+        };
+        // El estatus filtra el detalle; el cierre se muestra completo solo sin filtro de estatus
+        if (!estatus) cierres.rows.forEach(f => sumar(f, "cierre"));
+        porIniciativa.rows.forEach(f => sumar(f, "detalle"));
+        const iniciativasMes = [...resumenPorCodigo.values()].map(f => ({
+            ...conNombre(f),
+            duracion_promedio: f.total > 0 && f.duracion_total !== null ? f.duracion_total / f.total : null
+        })).sort((a, b) => b.total - a.total || a.codigo.localeCompare(b.codigo));
+
+        const totales = iniciativasMes.reduce((t, f) => {
+            ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { t[k] += f[k]; });
+            if (f.cantidad !== null) t.cantidad = (t.cantidad || 0) + f.cantidad;
+            t.duracion_total += f.duracion_total || 0;
+            if (f.ultima_ejecucion && (!t.ultima_ejecucion || f.ultima_ejecucion > t.ultima_ejecucion)) t.ultima_ejecucion = f.ultima_ejecucion;
+            return t;
+        }, { total: 0, exitosas: 0, fallidas: 0, parciales: 0, canceladas: 0, timeout: 0, cantidad: null, duracion_total: 0, ultima_ejecucion: null });
+        totales.duracion_promedio = totales.total > 0 ? totales.duracion_total / totales.total : null;
+
+        const mesesDisponibles = [...new Set([mesActual, ...meses.rows.map(m => m.mes)])].sort().reverse();
+        res.json({
+            mes,
+            mes_actual: mesActual,
+            cerrado: cierres.rowCount > 0,
+            cerrado_en: cierres.rows.reduce((max, c) => !max || c.cerrado_en > max ? c.cerrado_en : max, null),
+            ultima_lectura: ultimaLectura.rows[0].leido_en,
+            meses: mesesDisponibles,
+            iniciativas: iniciativas.rows.map(i => ({ codigo: i.codigo, nombre: i.nombre })),
+            totales,
+            por_iniciativa: iniciativasMes,
+            ejecuciones: filas.rows.map(conNombre),
+            pagina,
+            total_filas: cuenta.rows[0].n,
+            total_paginas: Math.max(1, Math.ceil(cuenta.rows[0].n / FILAS_POR_PAGINA_EJECUCIONES))
+        });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ mensaje: "No se pudo leer el detalle de ejecuciones" });
     }
 });
 
@@ -1133,29 +1367,31 @@ app.get("/dashboard/horas-ahorradas-acumuladas", verificarToken, async (req, res
     }
 });
 
-app.get("/dashboard/comparacion-mensual", verificarToken, async (req, res) => {
-    const leerPeriodo = (prefijo) => {
-        const mesTexto = String(req.query["mes_" + prefijo] ?? "");
-        const anioTexto = String(req.query["anio_" + prefijo] ?? "");
-        const mes = Number(mesTexto);
-        const anio = Number(anioTexto);
-        if (!/^\d{1,2}$/.test(mesTexto) || !Number.isInteger(mes) || mes < 1 || mes > 12) return null;
-        if (!/^\d{4}$/.test(anioTexto) || !Number.isInteger(anio) || anio < 1900 || anio > 2100) return null;
-        return { mes, anio };
-    };
-
-    const periodoA = leerPeriodo("a");
-    const periodoB = leerPeriodo("b");
-    if (!periodoA || !periodoB) {
-        res.locals.mensajeLogSistema = "Comparación mensual con periodos inválidos";
-        return res.status(400).json({ mensaje: "Selecciona dos periodos válidos (mes y año) para comparar." });
+// Evolución mensual de los grupos: los N meses que terminan en "hasta" (nunca en el futuro),
+// siempre en orden, más el mes anterior al primero para calcular la variación.
+// Con ?capa=2 o ?capa=3 usa solo las métricas de ese nivel de detalle.
+app.get("/dashboard/evolucion-mensual", verificarToken, async (req, res) => {
+    const texto = String(req.query.hasta ?? "");
+    const cantidad = req.query.meses === undefined ? 6 : Number(req.query.meses);
+    const nivel = req.query.capa === undefined || req.query.capa === "" ? null : Number(req.query.capa);
+    const coincide = /^(\d{4})-(\d{2})$/.exec(texto);
+    const hoy = new Date();
+    const mesActual = hoy.getFullYear() * 12 + hoy.getMonth();
+    if (!coincide || Number(coincide[2]) < 1 || Number(coincide[2]) > 12) {
+        return res.status(400).json({ mensaje: "Elige hasta qué mes consultar." });
     }
-    if (periodoA.anio === periodoB.anio && periodoA.mes === periodoB.mes) {
-        res.locals.mensajeLogSistema = "Comparación mensual con periodos iguales";
-        return res.status(400).json({ mensaje: "Selecciona dos periodos diferentes para comparar." });
+    const hasta = Number(coincide[1]) * 12 + Number(coincide[2]) - 1;
+    if (hasta > mesActual) return res.status(400).json({ mensaje: "No se puede consultar un mes que todavía no llega." });
+    if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 12) {
+        return res.status(400).json({ mensaje: "Elige entre 1 y 12 meses." });
     }
+    if (nivel !== null && nivel !== 2 && nivel !== 3) return res.status(400).json({ mensaje: "Nivel de detalle inválido." });
 
-    const periodos = [periodoA, periodoB];
+    // Del más antiguo al más reciente; el primero solo sirve de base para la variación
+    const periodos = [];
+    for (let indice = hasta - cantidad; indice <= hasta; indice++) {
+        periodos.push({ anio: Math.floor(indice / 12), mes: indice % 12 + 1 });
+    }
 
     try {
         const resultadoMetricas = await pool.query(
@@ -1165,49 +1401,31 @@ app.get("/dashboard/comparacion-mensual", verificarToken, async (req, res) => {
              JOIN public.grupo_metrica_global g ON g.id = m.grupo_global_id
              WHERE m.estado = 'activa'
                AND m.tipo_resultado = 'global'
-               AND m.grupo_global_id IS NOT NULL
-             ORDER BY lower(g.nombre), g.id, lower(m.nombre), m.id`
+               AND ($1::smallint IS NULL OR m.capa = $1)
+             ORDER BY lower(g.nombre), g.id, lower(m.nombre), m.id`,
+            [nivel]
         );
         const metricas = resultadoMetricas.rows;
-        const grupos = [...new Map(metricas.map(metrica => [
-            metrica.grupo_global_id,
-            {
-                id: metrica.grupo_global_id,
-                nombre: metrica.grupo_global_nombre,
-                descripcion: metrica.grupo_global_descripcion,
-                metricas_asignadas: metricas.filter(item => item.grupo_global_id === metrica.grupo_global_id).length
-            }
-        ])).values()];
-        const proyectosIds = [...new Set(metricas
-            .map(metrica => metrica.proyecto_id)
-            .filter(Number.isInteger))];
-
-        const coberturaPorAnio = new Map();
-        for (const anio of new Set(periodos.map(p => p.anio))) {
-            coberturaPorAnio.set(anio, await coberturaAnual({ pool, prismaPool }, proyectosIds, anio));
-        }
+        const grupos = [...new Map(metricas.map(metrica => [metrica.grupo_global_id, {
+            id: metrica.grupo_global_id,
+            nombre: metrica.grupo_global_nombre,
+            descripcion: metrica.grupo_global_descripcion,
+            metricas_asignadas: metricas.filter(item => item.grupo_global_id === metrica.grupo_global_id).length
+        }])).values()];
+        const proyectosIds = [...new Set(metricas.map(metrica => metrica.proyecto_id).filter(Number.isInteger))];
 
         const resultados = [];
         for (const periodo of periodos) {
-            const inicioDate = new Date(Date.UTC(periodo.anio, periodo.mes - 1, 1));
-            const finDate = new Date(Date.UTC(periodo.anio, periodo.mes, 1));
             const rango = {
-                inicio: inicioDate.toISOString().slice(0, 10),
-                finExclusivo: finDate.toISOString().slice(0, 10)
+                inicio: new Date(Date.UTC(periodo.anio, periodo.mes - 1, 1)).toISOString().slice(0, 10),
+                finExclusivo: new Date(Date.UTC(periodo.anio, periodo.mes, 1)).toISOString().slice(0, 10)
             };
             const contextos = await cargarContextos(proyectosIds, rango);
-            const valoresPorGrupo = new Map(grupos.map(grupo => [
-                grupo.id,
-                { valor: 0, metricas: 0, errores: 0 }
-            ]));
-
+            const valores = new Map(grupos.map(grupo => [grupo.id, { valor: 0, metricas: 0, errores: 0 }]));
             metricas.forEach(metrica => {
-                const acumulado = valoresPorGrupo.get(metrica.grupo_global_id);
+                const acumulado = valores.get(metrica.grupo_global_id);
                 const contexto = contextos.get(metrica.proyecto_id);
-                if (!acumulado || !contexto) {
-                    if (acumulado) acumulado.errores++;
-                    return;
-                }
+                if (!contexto) { acumulado.errores++; return; }
                 try {
                     acumulado.valor += evaluar(metrica.ecuacion, contexto).valor;
                     acumulado.metricas++;
@@ -1216,44 +1434,21 @@ app.get("/dashboard/comparacion-mensual", verificarToken, async (req, res) => {
                     acumulado.errores++;
                 }
             });
-
             resultados.push({
-                mes: periodo.mes,
-                anio: periodo.anio,
-                cobertura_anio: coberturaPorAnio.get(periodo.anio) || { registros_en_anio: 0, registros_con_vigencia: 0 },
+                ...periodo,
                 valores: grupos.map(grupo => {
-                    const acumulado = valoresPorGrupo.get(grupo.id);
-                    return {
-                        grupo_id: grupo.id,
-                        valor: acumulado.metricas ? acumulado.valor : null,
-                        metricas_calculadas: acumulado.metricas,
-                        metricas_con_error: acumulado.errores
-                    };
+                    const v = valores.get(grupo.id);
+                    return { grupo_id: grupo.id, valor: v.metricas ? v.valor : null, metricas_calculadas: v.metricas, metricas_con_error: v.errores };
                 })
             });
         }
 
-        registrarLogSistema({
-            nivel: "info",
-            origen: "dashboard",
-            accion: "GET /dashboard/comparacion-mensual",
-            mensaje: "Comparación mensual consultada",
-            detalle: "Periodos: " + periodoA.mes + "/" + periodoA.anio + " vs " + periodoB.mes + "/" + periodoB.anio,
-            usuario: req.user,
-            ip: req.ip
-        });
+        res.locals.mensajeLogSistema = "Evolución mensual hasta " + texto + " (" + cantidad + " meses)";
         res.set("Cache-Control", "private, max-age=0, must-revalidate");
-        res.json({
-            periodicidad: "mensual",
-            periodos: periodos.map(p => ({ mes: p.mes, anio: p.anio })),
-            fuente_temporal: "vigencias",
-            grupos,
-            resultados
-        });
+        res.json({ hasta: texto, meses: cantidad, capa: nivel, grupos, base: resultados[0], resultados: resultados.slice(1) });
     } catch (error) {
-        console.error("No se pudo generar la comparación mensual:", error);
-        const detalle = error && error.message ? String(error.message) : "error interno";
-        res.status(500).json({ mensaje: "No se pudo cargar la comparación mensual: " + detalle });
+        console.error("No se pudo generar la evolución mensual:", error);
+        res.status(500).json({ mensaje: "No se pudo cargar la evolución mensual." });
     }
 });
 

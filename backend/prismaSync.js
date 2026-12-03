@@ -1,5 +1,6 @@
 // Sincronización de SOLO LECTURA: PRISMA (API) -> tablas prisma_* de MIDAS.
-// Nunca borra filas. Regla de la base: SIN llaves foráneas.
+// Solo borra el detalle de ejecuciones de un mes ya cerrado, después de guardar su resumen (prisma_ejecucion_cierre).
+// Regla de la base: SIN llaves foráneas.
 
 const { crearClientePrisma, ambienteConfigurado, ErrorPrisma } = require("./prismaApi");
 
@@ -75,6 +76,24 @@ async function prepararTablasPrisma(pool) {
         leido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (codigo, dia)
     )`);
+    // Resultado guardado de cada mes cerrado, por iniciativa. El detalle de las ejecuciones se conserva un mes:
+    // al cerrar el mes, sus filas se resumen aquí y se borran de prisma_ejecucion (en la misma transacción).
+    await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_ejecucion_cierre (
+        codigo           VARCHAR(40) NOT NULL,
+        mes              DATE NOT NULL,
+        total            INTEGER NOT NULL DEFAULT 0,
+        exitosas         INTEGER NOT NULL DEFAULT 0,
+        fallidas         INTEGER NOT NULL DEFAULT 0,
+        parciales        INTEGER NOT NULL DEFAULT 0,
+        canceladas       INTEGER NOT NULL DEFAULT 0,
+        timeout          INTEGER NOT NULL DEFAULT 0,
+        cantidad         NUMERIC(18,4),
+        duracion_total   DOUBLE PRECISION,
+        ultima_ejecucion TIMESTAMPTZ,
+        dias_leidos      INTEGER NOT NULL DEFAULT 0,
+        cerrado_en       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (codigo, mes)
+    )`);
     await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_sincronizacion (
         id            SERIAL PRIMARY KEY,
         inicio        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -109,6 +128,63 @@ function diasRecuperables(ahora) {
     const dias = [];
     for (let d = primerDiaMes(diaPrisma(ahora), -1); d <= ultimo; d = sumarDias(d, 1)) dias.push(d);
     return dias;
+}
+
+// ---------- CIERRE MENSUAL DE EJECUCIONES ----------
+// Un mes (anterior al actual) se cierra para una iniciativa cuando ya se leyó su último día, o cuando es más antiguo
+// que el mes anterior (PRISMA ya lo depuró y no queda nada por leer). Si llegan filas tardías de un mes cerrado,
+// se suman a su cierre. Todo en una sola sentencia: lo que se borra es exactamente lo que se resume.
+async function cerrarMesesEjecuciones(pool, ahora = new Date()) {
+    const hoy = diaPrisma(ahora);
+    const mesActual = primerDiaMes(hoy, 0);
+    const mesAnterior = primerDiaMes(hoy, -1);
+    const cerrable = (alias) => `(${alias}.dia < $1::date AND (${alias}.dia < $2::date OR EXISTS (
+            SELECT 1 FROM public.prisma_ejecucion_lote l
+            WHERE l.codigo = ${alias}.codigo
+              AND l.dia = (date_trunc('month', ${alias}.dia) + interval '1 month - 1 day')::date)))`;
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        const resumidas = await client.query(`
+            WITH borradas AS (
+                DELETE FROM public.prisma_ejecucion e WHERE ${cerrable("e")}
+                RETURNING e.codigo, e.dia, e.fecha_ejecucion, e.tiempo_ejecucion, e.estatus, e.cantidad
+            )
+            INSERT INTO public.prisma_ejecucion_cierre AS c
+                (codigo, mes, total, exitosas, fallidas, parciales, canceladas, timeout, cantidad, duracion_total, ultima_ejecucion)
+            SELECT codigo, date_trunc('month', dia)::date, COUNT(*),
+                   COUNT(*) FILTER (WHERE estatus = 'EXITOSA'), COUNT(*) FILTER (WHERE estatus = 'FALLIDA'),
+                   COUNT(*) FILTER (WHERE estatus = 'PARCIAL'), COUNT(*) FILTER (WHERE estatus = 'CANCELADA'),
+                   COUNT(*) FILTER (WHERE estatus = 'TIMEOUT'), SUM(cantidad), SUM(tiempo_ejecucion), MAX(fecha_ejecucion)
+            FROM borradas GROUP BY 1, 2
+            ON CONFLICT (codigo, mes) DO UPDATE SET
+                total = c.total + EXCLUDED.total, exitosas = c.exitosas + EXCLUDED.exitosas,
+                fallidas = c.fallidas + EXCLUDED.fallidas, parciales = c.parciales + EXCLUDED.parciales,
+                canceladas = c.canceladas + EXCLUDED.canceladas, timeout = c.timeout + EXCLUDED.timeout,
+                cantidad = CASE WHEN c.cantidad IS NULL AND EXCLUDED.cantidad IS NULL THEN NULL
+                                ELSE COALESCE(c.cantidad, 0) + COALESCE(EXCLUDED.cantidad, 0) END,
+                duracion_total = COALESCE(c.duracion_total, 0) + COALESCE(EXCLUDED.duracion_total, 0),
+                ultima_ejecucion = GREATEST(c.ultima_ejecucion, EXCLUDED.ultima_ejecucion),
+                cerrado_en = NOW()`, [mesActual, mesAnterior]);
+        // Meses leídos sin ninguna ejecución: también quedan cerrados, en cero
+        const vacios = await client.query(`
+            INSERT INTO public.prisma_ejecucion_cierre (codigo, mes)
+            SELECT DISTINCT l.codigo, date_trunc('month', l.dia)::date FROM public.prisma_ejecucion_lote l
+            WHERE l.estado = 'COMPLETO' AND ${cerrable("l")}
+            ON CONFLICT DO NOTHING`, [mesActual, mesAnterior]);
+        await client.query(`
+            UPDATE public.prisma_ejecucion_cierre c SET dias_leidos = x.dias
+            FROM (SELECT codigo, date_trunc('month', dia)::date AS mes, COUNT(*)::int AS dias
+                  FROM public.prisma_ejecucion_lote WHERE estado = 'COMPLETO' AND dia < $1::date GROUP BY 1, 2) x
+            WHERE c.codigo = x.codigo AND c.mes = x.mes AND c.dias_leidos <> x.dias`, [mesActual]);
+        await client.query("COMMIT");
+        return { meses: resumidas.rowCount + vacios.rowCount };
+    } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 function crearSincronizacionPrisma({
@@ -401,6 +477,13 @@ function crearSincronizacionPrisma({
             if (d.codigo === "ERROR_INTERNO") console.error("Sincronización PRISMA:", error.message);
             errores.push({ ...d, fase: "inventario" });
         }
+        // Después de leer las ejecuciones (o aunque PRISMA no responda): los meses terminados guardan su resultado
+        try {
+            resumen.cierre = await cerrarMesesEjecuciones(pool, ahora());
+        } catch (error) {
+            errores.push({ ...describir(error), fase: "cierre" });
+            console.error("Cierre mensual de ejecuciones:", error.message);
+        }
         return { resumen, errores };
     }
 
@@ -496,4 +579,4 @@ function crearSincronizacionPrisma({
     return { revisar, iniciar };
 }
 
-module.exports = { crearSincronizacionPrisma, prepararTablasPrisma, diasRecuperables, diaPrisma };
+module.exports = { crearSincronizacionPrisma, prepararTablasPrisma, cerrarMesesEjecuciones, diasRecuperables, diaPrisma, primerDiaMes };

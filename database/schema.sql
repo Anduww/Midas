@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS public.metrica (
     descripcion VARCHAR(500),
     tipo_resultado VARCHAR(10) NOT NULL DEFAULT 'unica'
         CHECK (tipo_resultado IN ('global', 'unica')),
-    capa SMALLINT NOT NULL DEFAULT 1 CHECK (capa BETWEEN 1 AND 3),
+    capa SMALLINT NOT NULL DEFAULT 2 CHECK (capa BETWEEN 2 AND 3),
     grupo_global_id INTEGER,
     habilitada BOOLEAN NOT NULL DEFAULT TRUE,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -71,8 +71,10 @@ ALTER TABLE public.metrica
     ADD COLUMN IF NOT EXISTS capa SMALLINT,
     ADD COLUMN IF NOT EXISTS grupo_global_id INTEGER;
 UPDATE public.metrica SET capa = 3 WHERE capa IS NULL;
+-- El nivel "por ejecución" (1) ya no existe: pasa a "por iniciativa" (2)
+UPDATE public.metrica SET capa = 2 WHERE capa = 1;
 ALTER TABLE public.metrica
-    ALTER COLUMN capa SET DEFAULT 1,
+    ALTER COLUMN capa SET DEFAULT 2,
     ALTER COLUMN capa SET NOT NULL;
 UPDATE public.metrica m
 SET tipo_resultado = CASE WHEN EXISTS (
@@ -91,7 +93,19 @@ ALTER TABLE public.metrica
     CHECK (tipo_resultado IN ('global', 'unica'));
 ALTER TABLE public.metrica DROP CONSTRAINT IF EXISTS metrica_capa_check;
 ALTER TABLE public.metrica
-    ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 1 AND 3);
+    ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 2 AND 3);
+
+-- Tipos de cambio desde el dólar, editables a mano desde el Inicio
+CREATE TABLE IF NOT EXISTS public.tipo_cambio (
+    moneda VARCHAR(3) PRIMARY KEY,
+    tasa NUMERIC(18,6) NOT NULL CHECK (tasa > 0),
+    actualizado_en TIMESTAMP NOT NULL DEFAULT NOW(),
+    actualizado_por INTEGER
+);
+INSERT INTO public.tipo_cambio (moneda, tasa) VALUES
+    ('USD', 1), ('ARS', 1450), ('BRL', 5.4), ('CAD', 1.4), ('CLP', 940), ('COP', 3900),
+    ('CRC', 505), ('GTQ', 7.67), ('MXN', 18.5), ('PEN', 3.4), ('UYU', 40)
+ON CONFLICT (moneda) DO NOTHING;
 INSERT INTO public.grupo_metrica_global (nombre, descripcion)
     SELECT DISTINCT ON (lower(trim(nombre))) trim(nombre), NULLIF(trim(descripcion), '')
     FROM public.metrica
@@ -210,6 +224,24 @@ CREATE TABLE IF NOT EXISTS public.prisma_ejecucion_lote (
     filas    INTEGER,
     leido_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (codigo, dia)
+);
+-- Resultado guardado de cada mes cerrado: el detalle de ejecuciones se conserva un mes y, al cerrar el mes,
+-- se resume aquí y se borra de prisma_ejecucion.
+CREATE TABLE IF NOT EXISTS public.prisma_ejecucion_cierre (
+    codigo           VARCHAR(40) NOT NULL,
+    mes              DATE NOT NULL,
+    total            INTEGER NOT NULL DEFAULT 0,
+    exitosas         INTEGER NOT NULL DEFAULT 0,
+    fallidas         INTEGER NOT NULL DEFAULT 0,
+    parciales        INTEGER NOT NULL DEFAULT 0,
+    canceladas       INTEGER NOT NULL DEFAULT 0,
+    timeout          INTEGER NOT NULL DEFAULT 0,
+    cantidad         NUMERIC(18,4),
+    duracion_total   DOUBLE PRECISION,
+    ultima_ejecucion TIMESTAMPTZ,
+    dias_leidos      INTEGER NOT NULL DEFAULT 0,
+    cerrado_en       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (codigo, mes)
 );
 CREATE TABLE IF NOT EXISTS public.prisma_sincronizacion (
     id            SERIAL PRIMARY KEY,

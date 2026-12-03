@@ -27,10 +27,12 @@ Aplicación web para consultar resultados por proyecto y administrar variables y
 - Consulta los proyectos implementados y sus datos desde la API de PRISMA. Con la sincronización habilitada solo se muestra lo que devuelve la API, aunque sean cero. La copia de `PRISMA_DB_*` se lista únicamente con la sincronización apagada, y con un aviso.
 - Administra variables personalizadas y métricas por proyecto.
 - Permite revisar una métrica antes de activarla; las métricas activas aparecen en el Resumen y las desactivadas quedan en el historial.
-- Organiza métricas Globales en grupos y presenta las métricas Únicas por separado.
-- Permite asignar cada métrica a uno de tres niveles de ahorro del Resumen (por ejecución, por iniciativa o global); cada métrica se muestra solo en su nivel.
-- Muestra en el ahorro global del Resumen un indicador de horas ahorradas acumuladas por mes (todos los proyectos), con selección de mes.
-- Incluye una comparación mensual entre dos periodos (mes y año) basada en los datos leídos de la API de PRISMA.
+- Organiza las métricas en grupos: los resultados de un mismo grupo se suman.
+- Asigna cada métrica a un nivel de detalle: **detalle global** (se suma con todas las iniciativas y también se ve en su iniciativa) o **detalle por iniciativa** (solo en su iniciativa).
+- Expone los niveles de detalle como una API de solo lectura (`/api/capas`).
+- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país con tipos de cambio que un administrador actualiza a mano.
+- Muestra en el detalle global del Resumen un indicador de horas ahorradas acumuladas por mes (todos los proyectos), con selección de mes.
+- Incluye una evolución mensual por grupo hasta el mes que se elija, basada en los datos leídos de la API de PRISMA.
 - Registra acciones de administración para consulta por `admin_super`.
 
 Los valores que se pueden calcular dependen de los datos que entregue la API de PRISMA. Si falta un dato de origen o una métrica no se puede evaluar, la aplicación lo indica; no debe interpretarse un dato ausente como cero.
@@ -206,13 +208,13 @@ Cierra la pestaña del frontend y detén el backend con `Ctrl+C` en la terminal 
 ## Cómo usar la aplicación
 
 1. **Iniciar sesión:** introduce el correo y la contraseña de una cuenta activa.
-2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. Los resultados Globales se consolidan por grupo; los Únicos se muestran individualmente por proyecto. En el ahorro global se muestra el acumulado mensual de horas ahorradas de todos los proyectos, con selección de mes.
+2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda; desde ese selector, un administrador entra a la página **Editar tipos de cambio** (`resumen/tipos-cambio.html`) y los cambia ahí.
 3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos, métricas y usuarios según el rol.
-4. **Variables:** consulta las variables personalizadas y las disponibles desde la API de PRISMA. Una variable usada por una métrica enviada se bloquea para proteger ese cálculo.
-5. **Grupos Globales:** crea o administra los grupos que organizan métricas Globales. Una métrica Global necesita un grupo; una Única no.
-6. **Crear una métrica:** selecciona un proyecto implementado, elige el nivel de ahorro, escribe la ecuación y guarda el borrador. Puedes rectificar y previsualizar la métrica antes de enviarla.
+4. **Variables:** administra las variables personalizadas. Cada una muestra qué métricas activas la usan; para desactivarla, primero hay que desactivar esas métricas. Si una métrica enviada ya la usó, su valor no se edita. Las variables de PRISMA se ven al armar la ecuación.
+5. **Grupos Globales:** crea o administra los grupos que organizan las métricas. Toda métrica nueva necesita un grupo.
+6. **Crear una métrica:** selecciona un proyecto implementado, elige el nivel de detalle y el grupo, y escribe la ecuación con los recuadros de variables de PRISMA, variables personalizadas, métricas y operadores. Luego guarda el borrador. Puedes rectificar y previsualizar la métrica antes de enviarla.
 7. **Enviar:** al enviar, el borrador pasa a activa y ya no se puede editar. Las métricas desactivadas aparecen en el historial y un `admin_super` puede reactivarlas si cumplen las validaciones.
-8. **Comparación mensual:** elige dos periodos (mes y año) y pulsa **Comparar**. La comparación se basa en fechas de vigencia disponibles; MIDAS no inventa un histórico si el origen no contiene períodos distintos.
+8. **Comparación mensual:** elige hasta qué mes consultar (nunca uno futuro), cuántos meses ver y el nivel de detalle. Cada mes se compara con el anterior. MIDAS no inventa un histórico si el origen no contiene períodos distintos.
 9. **Perfil y cierre de sesión:** el perfil permite actualizar nombre, correo y contraseña. Para cambiar la contraseña se solicita la actual. Cierra sesión desde el menú de usuario.
 
 ## Roles y permisos
@@ -265,7 +267,13 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `POST` | `/calculos/:id/enviar` | Enviar un borrador y activarlo. |
 | `PATCH` | `/calculos/:id/activar` o `/desactivar` | Cambiar estado (solo `admin_super`). |
 | `GET` | `/dashboard/resumen` | Obtener el resumen de resultados. |
-| `GET` | `/dashboard/comparacion-mensual?anio=AAAA&meses=M1,M2` | Comparar dos meses válidos. |
+| `GET` | `/dashboard/evolucion-mensual?hasta=AAAA-MM&meses=N&capa=2\|3` | Evolución de cada grupo en los N meses (1 a 12) que terminan en `hasta`. |
+| `GET` | `/tipos-cambio` | Tipos de cambio desde el dólar. |
+| `PUT` | `/tipos-cambio/:moneda` | Cambiar una tasa (`admin_super`, `admin`). |
+| `GET` | `/api/capas` | Niveles de detalle disponibles. |
+| `GET` | `/api/capas/global?moneda=COP` | Detalle global: total de cada grupo y aporte de cada iniciativa. |
+| `GET` | `/api/capas/iniciativa?moneda=COP` | Detalle por iniciativa: cada iniciativa con sus grupos (nivel 2 y 3). |
+| `GET` | `/api/capas/iniciativa/:proyectoId` | Detalle de una iniciativa. |
 | `POST` | `/dashboard/ejemplos` | Crear dos borradores de demostración para un proyecto `[DEMO]`. |
 | `GET` | `/historial` | Consultar métricas desactivadas. |
 | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `/usuarios` y `/usuarios/:id` | Administrar cuentas (solo `admin_super`). |

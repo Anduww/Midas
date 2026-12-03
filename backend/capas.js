@@ -1,0 +1,167 @@
+// Los niveles de detalle ("capas") como una API de solo lectura.
+// Cada nivel se consulta por separado y con la misma regla: las métricas se suman dentro de su grupo.
+//   Detalle global (3):        el total de cada grupo con todas las iniciativas.
+//   Detalle por iniciativa (2): cada iniciativa con sus métricas de nivel 2 y también las de nivel 3,
+//                               porque el total global se arma con el aporte de cada iniciativa.
+// Las funciones son puras: reciben las métricas ya calculadas (las del resumen) y no consultan la base.
+
+const NIVELES = [
+    {
+        nivel: 3,
+        clave: "global",
+        nombre: "Detalle global",
+        descripcion: "Consolida todas las iniciativas de automatización: el total de cada grupo.",
+        ruta: "/api/capas/global"
+    },
+    {
+        nivel: 2,
+        clave: "iniciativa",
+        nombre: "Detalle por iniciativa",
+        descripcion: "Consolida cada iniciativa: sus métricas por iniciativa y su aporte al detalle global.",
+        ruta: "/api/capas/iniciativa"
+    }
+];
+
+// Qué representa un grupo, según su nombre y descripción. El ahorro se expresa en dólares
+const CATEGORIAS = [
+    { clave: "horas", unidad: "h", patron: /\bhoras?\b|\btiempo ahorrado\b/ },
+    { clave: "playbooks", unidad: null, patron: /\bplaybooks?\b/ },
+    { clave: "ejecuciones", unidad: null, patron: /\bejecuciones?\b|\bruns?\b/ },
+    { clave: "ahorro", unidad: "USD", patron: /\bahorro\b|\bsavings?\b/ }
+];
+
+function categoriaDe(...textos) {
+    const texto = textos.filter(Boolean).join(" ").toLocaleLowerCase("es");
+    return CATEGORIAS.find(c => c.patron.test(texto)) || null;
+}
+
+function valorDe(metrica) {
+    if (metrica.error || metrica.valor === null || metrica.valor === undefined) return null;
+    const n = Number(metrica.valor);
+    return Number.isFinite(n) ? n : null;
+}
+
+function redondear(n) {
+    return n === null ? null : Math.round(n * 1e6) / 1e6;
+}
+
+// moneda = { codigo, tasa }: convierte solo lo que está en dólares
+function enMoneda(valor, categoria, moneda) {
+    if (valor === null || !categoria || categoria.clave !== "ahorro" || !moneda) return valor;
+    return valor * moneda.tasa;
+}
+
+function unidad(categoria, moneda) {
+    if (!categoria) return null;
+    if (categoria.clave === "ahorro") return moneda ? moneda.codigo : "USD";
+    return categoria.unidad;
+}
+
+function datosIniciativa(metrica) {
+    const partes = String(metrica.proyecto_nombre || "").split("|").map(p => p.trim()).filter(Boolean);
+    return {
+        proyecto_id: metrica.proyecto_id,
+        codigo: partes.length > 1 ? partes[0] : null,
+        nombre: partes.length > 1 ? partes[1] : metrica.proyecto_nombre || null,
+        pais: metrica.pais_nombre || null
+    };
+}
+
+// Suma un conjunto de métricas: si alguna no tiene dato, el total no se informa (nunca se cuenta como cero)
+function sumar(metricas) {
+    const valores = metricas.map(valorDe);
+    const sinDato = valores.filter(v => v === null).length;
+    return {
+        valor: sinDato ? null : redondear(valores.reduce((t, v) => t + v, 0)),
+        metricas: metricas.length,
+        sin_dato: sinDato
+    };
+}
+
+function claveGrupo(metrica) {
+    return metrica.grupo_global_id ? "g" + metrica.grupo_global_id : "m" + metrica.id;
+}
+
+function agrupar(metricas) {
+    const grupos = new Map();
+    metricas.forEach(metrica => {
+        const clave = claveGrupo(metrica);
+        if (!grupos.has(clave)) {
+            grupos.set(clave, {
+                id: metrica.grupo_global_id || null,
+                nombre: metrica.grupo_global_nombre || metrica.nombre,
+                descripcion: metrica.grupo_global_descripcion || metrica.descripcion || null,
+                metricas: []
+            });
+        }
+        grupos.get(clave).metricas.push(metrica);
+    });
+    return [...grupos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+function capaGlobal(metricas, moneda = null) {
+    const delNivel = metricas.filter(m => Number(m.capa) === 3 && m.tipo_resultado === "global");
+    return {
+        ...NIVELES[0],
+        moneda: moneda ? moneda.codigo : "USD",
+        grupos: agrupar(delNivel).map(grupo => {
+            const categoria = categoriaDe(grupo.nombre, grupo.descripcion);
+            const total = sumar(grupo.metricas);
+            const porIniciativa = new Map();
+            grupo.metricas.forEach(m => {
+                const clave = String(m.proyecto_id);
+                if (!porIniciativa.has(clave)) porIniciativa.set(clave, { ...datosIniciativa(m), metricas: [] });
+                porIniciativa.get(clave).metricas.push(m);
+            });
+            return {
+                id: grupo.id,
+                nombre: grupo.nombre,
+                descripcion: grupo.descripcion,
+                categoria: categoria ? categoria.clave : null,
+                unidad: unidad(categoria, moneda),
+                valor: redondear(enMoneda(total.valor, categoria, moneda)),
+                metricas: total.metricas,
+                sin_dato: total.sin_dato,
+                iniciativas: [...porIniciativa.values()].map(({ metricas: deLaIniciativa, ...iniciativa }) => {
+                    const suma = sumar(deLaIniciativa);
+                    return { ...iniciativa, valor: redondear(enMoneda(suma.valor, categoria, moneda)), sin_dato: suma.sin_dato };
+                }).sort((a, b) => (b.valor ?? -Infinity) - (a.valor ?? -Infinity))
+            };
+        })
+    };
+}
+
+function capaIniciativa(metricas, moneda = null, proyectoId = null) {
+    const delNivel = metricas.filter(m => Number(m.capa) >= 2 &&
+        (proyectoId === null || String(m.proyecto_id) === String(proyectoId)));
+    const porIniciativa = new Map();
+    delNivel.forEach(m => {
+        const clave = String(m.proyecto_id);
+        if (!porIniciativa.has(clave)) porIniciativa.set(clave, { ...datosIniciativa(m), metricas: [] });
+        porIniciativa.get(clave).metricas.push(m);
+    });
+    return {
+        ...NIVELES[1],
+        moneda: moneda ? moneda.codigo : "USD",
+        iniciativas: [...porIniciativa.values()].map(({ metricas: deLaIniciativa, ...iniciativa }) => ({
+            ...iniciativa,
+            grupos: agrupar(deLaIniciativa).map(grupo => {
+                const categoria = categoriaDe(grupo.nombre, grupo.descripcion);
+                const suma = sumar(grupo.metricas);
+                return {
+                    id: grupo.id,
+                    nombre: grupo.nombre,
+                    categoria: categoria ? categoria.clave : null,
+                    unidad: unidad(categoria, moneda),
+                    // Nivel más alto de sus métricas: 3 si también forma parte del detalle global
+                    nivel: Math.max(...grupo.metricas.map(m => Number(m.capa))),
+                    valor: redondear(enMoneda(suma.valor, categoria, moneda)),
+                    sin_dato: suma.sin_dato,
+                    errores: grupo.metricas.filter(m => m.error).map(m => ({ metrica: m.nombre, motivo: m.error }))
+                };
+            })
+        })).sort((a, b) => String(a.nombre || "").localeCompare(String(b.nombre || ""), "es"))
+    };
+}
+
+module.exports = { NIVELES, categoriaDe, capaGlobal, capaIniciativa };

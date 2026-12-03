@@ -130,6 +130,19 @@ function calcularEjecuciones(fila, lotes, periodo, ahora) {
     return DE_EJECUCIONES.map((v, i) => variable(v, valores[i], "Sin datos en las ejecuciones leídas", f.total));
 }
 
+// Meses que lleva la iniciativa en operación, desde su fecha de implementación en PRISMA hasta hoy,
+// o hasta el cierre del período consultado (nunca más allá de hoy). Antes de implementarse vale 0.
+const MESES_OPERACION = ["api_meses_operacion", "Meses en operación (desde la implementación en PRISMA)"];
+const DIAS_POR_MES = 365.25 / 12;
+
+function mesesOperacion(implementada, periodo, ahora) {
+    if (!implementada) return null;
+    const hoy = Date.parse(diaPrisma(ahora));
+    const fin = periodo ? Math.min(Date.parse(periodo.finExclusivo), hoy) : hoy;
+    const meses = (fin - Date.parse(implementada)) / 86400000 / DIAS_POR_MES;
+    return Math.max(0, Math.round(meses * 100) / 100);
+}
+
 // Map proyecto_id -> fuente lista para el catálogo de variables del panel
 async function consultarFuenteApiPrisma({ pool, prismaPool, ids, periodo = null, ahora = new Date() }) {
     const codigos = await codigosPorProyecto({ pool, prismaPool });
@@ -138,18 +151,29 @@ async function consultarFuenteApiPrisma({ pool, prismaPool, ids, periodo = null,
     const enPeriodo = periodo ? "AND dia >= $2::date AND dia < $3::date" : "";
 
     const [inis, meds, ejes, lotes] = await Promise.all([
-        pool.query(`SELECT upper(codigo) AS codigo, detalle, fuera_de_alcance_en IS NOT NULL AS fuera
+        pool.query(`SELECT upper(codigo) AS codigo, detalle, fuera_de_alcance_en IS NOT NULL AS fuera,
+                           fecha_implementacion::text AS implementada
                     FROM public.prisma_iniciativa WHERE upper(codigo) = ANY($1::text[])`, [buscados]),
         pool.query(`SELECT upper(codigo) AS codigo, periodo_desde::text AS desde, periodo_hasta::text AS hasta, hh_reales, datos
                     FROM public.prisma_medicion WHERE no_vigente_en IS NULL AND upper(codigo) = ANY($1::text[])`, [buscados]),
-        pool.query(`SELECT upper(codigo) AS codigo, COUNT(*)::int AS total,
-                           COUNT(*) FILTER (WHERE estatus = 'EXITOSA')::int AS exitosas,
-                           COUNT(*) FILTER (WHERE estatus = 'FALLIDA')::int AS fallidas,
-                           COUNT(*) FILTER (WHERE estatus = 'PARCIAL')::int AS parciales,
-                           COUNT(*) FILTER (WHERE estatus = 'CANCELADA')::int AS canceladas,
-                           COUNT(*) FILTER (WHERE estatus = 'TIMEOUT')::int AS agotadas,
-                           SUM(cantidad) AS cantidad, SUM(tiempo_ejecucion) AS duracion, AVG(tiempo_ejecucion) AS promedio
-                    FROM public.prisma_ejecucion WHERE upper(codigo) = ANY($1::text[]) ${enPeriodo} GROUP BY 1`, p),
+        // Detalle del mes en curso + resultado guardado de los meses ya cerrados (su detalle ya no está)
+        pool.query(`SELECT codigo, SUM(total)::int AS total, SUM(exitosas)::int AS exitosas, SUM(fallidas)::int AS fallidas,
+                           SUM(parciales)::int AS parciales, SUM(canceladas)::int AS canceladas, SUM(agotadas)::int AS agotadas,
+                           SUM(cantidad) AS cantidad, SUM(duracion) AS duracion,
+                           CASE WHEN SUM(total) > 0 THEN SUM(duracion) / SUM(total) END AS promedio
+                    FROM (
+                        SELECT upper(codigo) AS codigo, COUNT(*) AS total,
+                               COUNT(*) FILTER (WHERE estatus = 'EXITOSA') AS exitosas,
+                               COUNT(*) FILTER (WHERE estatus = 'FALLIDA') AS fallidas,
+                               COUNT(*) FILTER (WHERE estatus = 'PARCIAL') AS parciales,
+                               COUNT(*) FILTER (WHERE estatus = 'CANCELADA') AS canceladas,
+                               COUNT(*) FILTER (WHERE estatus = 'TIMEOUT') AS agotadas,
+                               SUM(cantidad) AS cantidad, SUM(tiempo_ejecucion) AS duracion
+                        FROM public.prisma_ejecucion WHERE upper(codigo) = ANY($1::text[]) ${enPeriodo} GROUP BY 1
+                        UNION ALL
+                        SELECT upper(codigo), total, exitosas, fallidas, parciales, canceladas, timeout, cantidad, duracion_total
+                        FROM public.prisma_ejecucion_cierre WHERE upper(codigo) = ANY($1::text[]) ${enPeriodo.replace(/dia/g, "mes")}
+                    ) x GROUP BY 1`, p),
         pool.query(`SELECT upper(codigo) AS codigo, COUNT(*) FILTER (WHERE estado = 'COMPLETO')::int AS completos
                     FROM public.prisma_ejecucion_lote WHERE upper(codigo) = ANY($1::text[]) ${enPeriodo} GROUP BY 1`, p)
     ]);
@@ -175,6 +199,9 @@ async function consultarFuenteApiPrisma({ pool, prismaPool, ids, periodo = null,
                 ...DEL_DETALLE.map(v => detalle
                     ? variable(v, v[2](detalle), v[3] ? v[3](detalle) : "No informado en PRISMA", 1)
                     : variable(v, null, motivoBase, 0)),
+                ini.fuera
+                    ? variable(MESES_OPERACION, null, motivoBase, 0)
+                    : variable(MESES_OPERACION, mesesOperacion(ini.implementada, periodo, ahora), "Sin fecha de implementación en PRISMA", 1),
                 ...variablesKpi(detalle),
                 ...DE_MEDICIONES.map(v => {
                     const suma = sumarMediciones(mediciones, periodo, v[2]);
