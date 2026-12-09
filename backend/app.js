@@ -10,7 +10,7 @@ const { crearSincronizacionPrisma, prepararTablasPrisma, diaPrisma, primerDiaMes
 const { consultarFuenteApiPrisma, fuenteNoDisponible } = require("./prismaVariables");
 const { ErrorEcuacion, ErrorSinDato, construirContexto, evaluar } = require("./ecuaciones");
 const { crearProyectosPrisma, idsDeLaCopia, horasMensuales } = require("./prismaProyectos");
-const { NIVELES, capaGlobal, capaIniciativa } = require("./capas");
+const { NIVELES, capaGlobal, capaIniciativa, ahorroMensualPorIniciativa } = require("./capas");
 
 // ---------- CONFIGURACIÓN OBLIGATORIA ----------
 // Si falta algo en el .env, el servidor avisa y no arranca
@@ -1129,8 +1129,22 @@ async function obtenerResumenDashboard() {
         console.error("No se pudo leer la fecha de inicio del contador:", error.message);
     }
 
+    // Ejecuciones que los bots reportaron a PRISMA desde el inicio: detalle del mes en curso + meses cerrados
+    let ejecucionesPrisma = null;
+    try {
+        const r = await pool.query(`SELECT
+                (SELECT COUNT(*) FROM public.prisma_ejecucion)::int + (SELECT COALESCE(SUM(total), 0) FROM public.prisma_ejecucion_cierre)::int AS total,
+                (SELECT COUNT(*) FROM public.prisma_ejecucion WHERE estatus = 'EXITOSA')::int
+                    + (SELECT COALESCE(SUM(exitosas), 0) FROM public.prisma_ejecucion_cierre)::int AS exitosas,
+                LEAST((SELECT MIN(dia) FROM public.prisma_ejecucion), (SELECT MIN(mes) FROM public.prisma_ejecucion_cierre))::text AS desde`);
+        if (r.rows[0].total > 0) ejecucionesPrisma = r.rows[0];
+    } catch (error) {
+        console.error("No se pudieron contar las ejecuciones de PRISMA:", error.message);
+    }
+
     const resumen = {
         inicio_contador: inicioContador,
+        ejecuciones_prisma: ejecucionesPrisma,
         total_metricas: metricas.rows.length,
         total_proyectos: new Set(metricas.rows.map(metrica => metrica.proyecto_id).filter(id => id !== null)).size,
         proyectos_prisma: proyectos ? proyectos.length : null,
@@ -1254,7 +1268,7 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
         const params = [inicio, fin, codigo, estatus];
 
-        const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura] = await Promise.all([
+        const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen] = await Promise.all([
             pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id
                         FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
             pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
@@ -1279,7 +1293,15 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             pool.query(`SELECT to_char(mes, 'YYYY-MM') AS mes FROM (
                             SELECT date_trunc('month', dia) AS mes FROM public.prisma_ejecucion_lote
                             UNION SELECT mes FROM public.prisma_ejecucion_cierre) m ORDER BY 1 DESC`),
-            pool.query(`SELECT MAX(leido_en) AS leido_en FROM public.prisma_ejecucion_lote`)
+            pool.query(`SELECT MAX(leido_en) AS leido_en FROM public.prisma_ejecucion_lote`),
+            // Exitosas del mes sin el filtro de estatus: el valor de cada ejecución no cambia al filtrar
+            pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS exitosas FROM public.prisma_ejecucion e
+                        WHERE e.dia >= $1::date AND e.dia < $2::date AND e.estatus = 'EXITOSA'
+                          AND ($3::text IS NULL OR upper(e.codigo) = $3) GROUP BY 1`, [inicio, fin, codigo]),
+            obtenerResumenDashboard().catch(error => {
+                console.error("No se pudo calcular el ahorro de las ejecuciones:", error.message);
+                return null;
+            })
         ]);
 
         const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
@@ -1289,6 +1311,24 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             pais: nombres.get(fila.codigo)?.pais || null,
             proyecto_id: nombres.get(fila.codigo)?.proyecto_id || null
         });
+        // Valor de cada ejecución: el ahorro mensual de su iniciativa repartido entre las ejecuciones exitosas del mes.
+        // En el mes en curso se cuenta solo la parte del mes ya transcurrida (días transcurridos / días del mes).
+        const ahorroMensual = resumen ? ahorroMensualPorIniciativa(resumen.metricas) : new Map();
+        const diasMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+        const diasTranscurridos = mes === mesActual ? Number(diaPrisma(new Date()).slice(8, 10)) : diasMes;
+        const exitosasMes = new Map(exitosasDetalle.rows.map(f => [f.codigo, f.exitosas]));
+        cierres.rows.forEach(f => exitosasMes.set(f.codigo, (exitosasMes.get(f.codigo) || 0) + f.exitosas));
+        const valorEjecucion = new Map();
+        const valorDeEjecucion = cod => {
+            if (valorEjecucion.has(cod)) return valorEjecucion.get(cod);
+            const proyectoId = nombres.get(cod)?.proyecto_id;
+            const mensual = proyectoId === null || proyectoId === undefined ? null : ahorroMensual.get(String(proyectoId));
+            const exitosas = exitosasMes.get(cod) || 0;
+            const valor = mensual === null || mensual === undefined || !exitosas ? null : mensual * diasTranscurridos / diasMes / exitosas;
+            valorEjecucion.set(cod, { mensual: mensual ?? null, valor });
+            return valorEjecucion.get(cod);
+        };
+
         // Por iniciativa: lo del detalle y, si el mes ya cerró, su resultado guardado
         const resumenPorCodigo = new Map();
         const sumar = (fila, origen) => {
@@ -1305,18 +1345,27 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
         // El estatus filtra el detalle; el cierre se muestra completo solo sin filtro de estatus
         if (!estatus) cierres.rows.forEach(f => sumar(f, "cierre"));
         porIniciativa.rows.forEach(f => sumar(f, "detalle"));
-        const iniciativasMes = [...resumenPorCodigo.values()].map(f => ({
-            ...conNombre(f),
-            duracion_promedio: f.total > 0 && f.duracion_total !== null ? f.duracion_total / f.total : null
-        })).sort((a, b) => b.total - a.total || a.codigo.localeCompare(b.codigo));
+        const iniciativasMes = [...resumenPorCodigo.values()].map(f => {
+            const { mensual, valor } = valorDeEjecucion(f.codigo);
+            return {
+                ...conNombre(f),
+                duracion_promedio: f.total > 0 && f.duracion_total !== null ? f.duracion_total / f.total : null,
+                ahorro_mensual: mensual,
+                ahorro_por_ejecucion: valor,
+                ahorro: valor === null ? null : valor * f.exitosas
+            };
+        }).sort((a, b) => (b.ahorro ?? -1) - (a.ahorro ?? -1) || b.total - a.total || a.codigo.localeCompare(b.codigo));
 
         const totales = iniciativasMes.reduce((t, f) => {
             ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { t[k] += f[k]; });
             if (f.cantidad !== null) t.cantidad = (t.cantidad || 0) + f.cantidad;
             t.duracion_total += f.duracion_total || 0;
             if (f.ultima_ejecucion && (!t.ultima_ejecucion || f.ultima_ejecucion > t.ultima_ejecucion)) t.ultima_ejecucion = f.ultima_ejecucion;
+            if (f.ahorro === null) t.ahorro_sin_dato++;
+            else t.ahorro = (t.ahorro || 0) + f.ahorro;
             return t;
-        }, { total: 0, exitosas: 0, fallidas: 0, parciales: 0, canceladas: 0, timeout: 0, cantidad: null, duracion_total: 0, ultima_ejecucion: null });
+        }, { total: 0, exitosas: 0, fallidas: 0, parciales: 0, canceladas: 0, timeout: 0, cantidad: null, duracion_total: 0, ultima_ejecucion: null,
+            ahorro: null, ahorro_sin_dato: 0 });
         totales.duracion_promedio = totales.total > 0 ? totales.duracion_total / totales.total : null;
 
         const mesesDisponibles = [...new Set([mesActual, ...meses.rows.map(m => m.mes)])].sort().reverse();
@@ -1330,7 +1379,12 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             iniciativas: iniciativas.rows.map(i => ({ codigo: i.codigo, nombre: i.nombre })),
             totales,
             por_iniciativa: iniciativasMes,
-            ejecuciones: filas.rows.map(conNombre),
+            dias_mes: diasMes,
+            dias_transcurridos: diasTranscurridos,
+            ejecuciones: filas.rows.map(fila => {
+                const { valor } = valorDeEjecucion(fila.codigo);
+                return { ...conNombre(fila), ahorro: valor === null ? null : fila.estatus === "EXITOSA" ? valor : 0 };
+            }),
             pagina,
             total_filas: cuenta.rows[0].n,
             total_paginas: Math.max(1, Math.ceil(cuenta.rows[0].n / FILAS_POR_PAGINA_EJECUCIONES))
@@ -2241,6 +2295,21 @@ app.put("/perfil", verificarToken, async (req, res) => {
 const PUERTO = 3000;
 const LINEA = "=".repeat(60);
 
+// Una línea en la consola cada vez que termina una lectura de PRISMA
+function avisarSincronizacion({ estado, errores, resumen }) {
+    const hora = new Date().toLocaleTimeString("es-CO");
+    if (estado === "exito") {
+        const r = resumen || {};
+        console.log("✅ " + hora + " Lectura de PRISMA completada: " +
+            (r.inventario ? r.inventario.visibles : "?") + " iniciativas visibles, " +
+            (r.ejecuciones ? r.ejecuciones.filas : 0) + " ejecuciones nuevas.");
+    } else {
+        const e = errores[0] || {};
+        console.log("⚠️ " + hora + " Lectura de PRISMA con error (" + (e.codigo || estado) + "): " + (e.mensaje || "") +
+            (e.codigo === "ERROR_RED" ? " Se reintenta en la próxima revisión (máximo 10 minutos)." : " Se reintenta en 1 hora."));
+    }
+}
+
 app.listen(PUERTO, async () => {
     // Comprueba la conexión a la base antes de mostrar el resumen
     let estadoBd;
@@ -2260,7 +2329,11 @@ app.listen(PUERTO, async () => {
         pool,
         idsExistentes: () => idsDeLaCopia(prismaPool),
         registrarLog: registrarLogSistema,
-        alTerminar: () => { cacheResumenDashboard = null; cacheHorasAhorradasAcumuladas = null; }
+        alTerminar: resultado => {
+            cacheResumenDashboard = null;
+            cacheHorasAhorradasAcumuladas = null;
+            avisarSincronizacion(resultado);
+        }
     }).iniciar();
 
     let lineaApi, lineaCopia, lineaFuente;
@@ -2268,10 +2341,16 @@ app.listen(PUERTO, async () => {
         const p = await proyectosPrisma.estado();
         lineaApi = (p.api.ambiente || "sin URL configurada") + " - " + (p.api.visibles === null
             ? "sin lecturas exitosas todavía"
-            : p.api.visibles + " iniciativas visibles en la última lectura exitosa (" + new Date(p.api.ultima_lectura).toLocaleString("es-CO") + ")");
-        if (p.api.ultimo_estado && p.api.ultimo_estado !== "exito") lineaApi += " - último intento: " + (p.api.ultimo_error || p.api.ultimo_estado);
-        lineaCopia = (p.copia.implementadas === null ? "SIN CONEXIÓN" : p.copia.implementadas + " implementadas") + " (no es la API)";
-        lineaFuente = p.fuente === "api" ? "API de PRISMA" : "copia local";
+            : "conectada, " + p.api.visibles + " iniciativas (última lectura: " + new Date(p.api.ultima_lectura).toLocaleString("es-CO") + ")");
+        // Es el intento ANTERIOR a este arranque: si la sincronización está habilitada, se vuelve a leer ahora mismo
+        if (p.api.ultimo_estado && p.api.ultimo_estado !== "exito") {
+            lineaApi += " - intento anterior: " + (p.api.ultimo_error || p.api.ultimo_estado) +
+                (sincronizacionActiva ? " (leyendo de nuevo, el resultado aparece abajo)" : "");
+        }
+        // La copia local es solo un respaldo de referencia: MIDAS calcula con lo leído de la API
+        lineaCopia = (p.copia.implementadas === null ? "SIN CONEXIÓN" : p.copia.implementadas + " implementadas") +
+            (p.fuente === "api" ? ", solo de respaldo" : "");
+        lineaFuente = p.fuente === "api" ? "la API de PRISMA" : "la copia local (la API aún no tiene lecturas)";
     } catch (error) {
         lineaApi = lineaCopia = lineaFuente = "SIN CONEXIÓN (" + (error.message || error.code || "error") + ")";
     }
@@ -2281,13 +2360,13 @@ app.listen(PUERTO, async () => {
     console.log(LINEA);
     console.log("\u{1F680} MIDAS · PANEL DE ADMINISTRACIÓN - EXPRESS + POSTGRESQL");
     console.log(LINEA);
-    fila("\u{1F512}", "Login", "http://127.0.0.1:5500/auth/login.html");
+    fila("\u{1F512}", "Login", "http://127.0.0.1:5500/frontend/auth/login.html");
     fila("\u{1F4BE}", "Base de datos", process.env.DB_NAME + " @ " + process.env.DB_HOST + ":" + process.env.DB_PORT + " - " + estadoBd);
     fila("\u{1F504}", "Sincronización", "cada 24 h y al detectar una iniciativa nueva (revisa cada 10 min), " + (sincronizacionActiva ? "habilitada" : "apagada"));
     fila("\u{1F50C}", "API de PRISMA", lineaApi);
-    fila("\u{1F4C1}", "Copia local", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +
+    fila("\u{1F4C1}", "Respaldo PRISMA", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +
         (ESQUEMA_PRISMA === "prisma_demo" ? "DATOS FICTICIOS [DEMO], " : "") + lineaCopia);
-    fila("\u{1F4CA}", "MIDAS muestra", lineaFuente);
+    fila("\u{1F4CA}", "Datos desde", lineaFuente);
     fila("\u{1F464}", "Primer admin", "node crearAdmin.js (ver README)");
     fila("\u{1F6D1}", "Detener", "Ctrl + C");
     console.log(LINEA);

@@ -1,8 +1,8 @@
 // Los niveles de detalle ("capas") como una API de solo lectura.
 // Cada nivel se consulta por separado y con la misma regla: las métricas se suman dentro de su grupo.
+// Los datos suben por capas: ejecuciones -> iniciativas -> global.
 //   Detalle global (3):        el total de cada grupo con todas las iniciativas.
-//   Detalle por iniciativa (2): cada iniciativa con sus métricas de nivel 2 y también las de nivel 3,
-//                               porque el total global se arma con el aporte de cada iniciativa.
+//   Detalle por iniciativa (2): cada iniciativa solo con sus métricas de nivel 2 (los totales globales no se repiten aquí).
 // Las funciones son puras: reciben las métricas ya calculadas (las del resumen) y no consultan la base.
 
 const NIVELES = [
@@ -17,7 +17,7 @@ const NIVELES = [
         nivel: 2,
         clave: "iniciativa",
         nombre: "Detalle por iniciativa",
-        descripcion: "Consolida cada iniciativa: sus métricas por iniciativa y su aporte al detalle global.",
+        descripcion: "Consolida cada iniciativa: sus métricas por iniciativa, como el ahorro mensual.",
         ruta: "/api/capas/iniciativa"
     }
 ];
@@ -132,7 +132,7 @@ function capaGlobal(metricas, moneda = null) {
 }
 
 function capaIniciativa(metricas, moneda = null, proyectoId = null) {
-    const delNivel = metricas.filter(m => Number(m.capa) >= 2 &&
+    const delNivel = metricas.filter(m => Number(m.capa) === 2 &&
         (proyectoId === null || String(m.proyecto_id) === String(proyectoId)));
     const porIniciativa = new Map();
     delNivel.forEach(m => {
@@ -153,8 +153,7 @@ function capaIniciativa(metricas, moneda = null, proyectoId = null) {
                     nombre: grupo.nombre,
                     categoria: categoria ? categoria.clave : null,
                     unidad: unidad(categoria, moneda),
-                    // Nivel más alto de sus métricas: 3 si también forma parte del detalle global
-                    nivel: Math.max(...grupo.metricas.map(m => Number(m.capa))),
+                    nivel: 2,
                     valor: redondear(enMoneda(suma.valor, categoria, moneda)),
                     sin_dato: suma.sin_dato,
                     errores: grupo.metricas.filter(m => m.error).map(m => ({ metrica: m.nombre, motivo: m.error }))
@@ -164,4 +163,25 @@ function capaIniciativa(metricas, moneda = null, proyectoId = null) {
     };
 }
 
-module.exports = { NIVELES, categoriaDe, capaGlobal, capaIniciativa };
+// Ahorro mensual de cada iniciativa (nivel 2), en dólares: Map proyecto_id -> valor.
+// Se toman sus métricas de ahorro con "mensual" en el nombre; si no hay, su única métrica de ahorro.
+// Si alguna de esas métricas no tiene dato, la iniciativa queda sin valor (nunca se toma como cero).
+function ahorroMensualPorIniciativa(metricas) {
+    const porProyecto = new Map();
+    metricas.filter(m => Number(m.capa) === 2 &&
+        categoriaDe(m.nombre, m.descripcion, m.grupo_global_nombre, m.grupo_global_descripcion)?.clave === "ahorro")
+        .forEach(m => {
+            const clave = String(m.proyecto_id);
+            if (!porProyecto.has(clave)) porProyecto.set(clave, []);
+            porProyecto.get(clave).push(m);
+        });
+    const resultado = new Map();
+    porProyecto.forEach((lista, clave) => {
+        const mensuales = lista.filter(m => /mensual|mes|month/i.test(m.nombre + " " + (m.grupo_global_nombre || "")));
+        const elegidas = mensuales.length ? mensuales : lista.length === 1 ? lista : [];
+        if (elegidas.length) resultado.set(clave, sumar(elegidas).valor);
+    });
+    return resultado;
+}
+
+module.exports = { NIVELES, categoriaDe, capaGlobal, capaIniciativa, ahorroMensualPorIniciativa };

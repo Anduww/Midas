@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { capaGlobal, capaIniciativa } = require("../capas");
+const { capaGlobal, capaIniciativa, ahorroMensualPorIniciativa } = require("../capas");
 
 const metrica = (id, proyecto, capa, grupo, nombreGrupo, valor, extra = {}) => ({
     id, nombre: "m" + id, proyecto_id: proyecto, proyecto_nombre: "0" + proyecto + "-CL | Iniciativa " + proyecto,
@@ -26,11 +26,26 @@ test("el detalle global suma solo el nivel 3 por grupo y convierte el ahorro", (
     assert.equal(capa.grupos.find(g => g.id === 3).valor, null);
 });
 
-test("el detalle por iniciativa incluye también lo que aporta al global", () => {
+test("el detalle por iniciativa muestra solo el nivel 2: lo global no se repite", () => {
     const capa = capaIniciativa(metricas);
     const iniciativa = capa.iniciativas.find(i => i.proyecto_id === 10);
-    assert.deepEqual(iniciativa.grupos.map(g => [g.nombre, g.nivel, g.valor]),
-        [["Ahorro neto acumulado", 3, 100], ["Horas hombre por iniciativa", 2, 8]]);
+    assert.deepEqual(iniciativa.grupos.map(g => [g.nombre, g.nivel, g.valor]), [["Horas hombre por iniciativa", 2, 8]]);
     assert.equal(iniciativa.nombre, "Iniciativa 10");
-    assert.equal(capaIniciativa(metricas, null, 20).iniciativas.length, 1);
+    // La iniciativa 20 solo tiene métricas globales
+    assert.equal(capaIniciativa(metricas, null, 20).iniciativas.length, 0);
+});
+
+test("el ahorro mensual de cada iniciativa sale de su métrica de ahorro mensual de nivel 2", () => {
+    const lista = [
+        metrica(1, 10, 2, null, null, 3225, { nombre: "Ahorro mensual" }),
+        metrica(2, 10, 3, 1, "Ahorro neto acumulado", 18544),
+        metrica(3, 20, 2, null, null, null, { nombre: "Ahorro mensual", error: "Sin dato" }),
+        metrica(4, 30, 2, null, null, 80, { nombre: "Ahorro por caso" }),
+        metrica(5, 40, 2, null, null, 12, { nombre: "Minutos ahorrados por caso" })
+    ];
+    const ahorro = ahorroMensualPorIniciativa(lista);
+    assert.equal(ahorro.get("10"), 3225);
+    assert.equal(ahorro.get("20"), null);
+    assert.equal(ahorro.get("30"), 80);
+    assert.equal(ahorro.has("40"), false);
 });
