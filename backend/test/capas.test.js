@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { capaGlobal, capaIniciativa, ahorroMensualPorIniciativa } = require("../capas");
+const { capaGlobal, capaIniciativa, ahorroMensualPorIniciativa, valoresPorIniciativa } = require("../capas");
 
 const metrica = (id, proyecto, capa, grupo, nombreGrupo, valor, extra = {}) => ({
     id, nombre: "m" + id, proyecto_id: proyecto, proyecto_nombre: "0" + proyecto + "-CL | Iniciativa " + proyecto,
@@ -40,7 +40,8 @@ test("el ahorro mensual de cada iniciativa sale de su métrica de ahorro mensual
         metrica(1, 10, 2, null, null, 3225, { nombre: "Ahorro mensual" }),
         metrica(2, 10, 3, 1, "Ahorro neto acumulado", 18544),
         metrica(3, 20, 2, null, null, null, { nombre: "Ahorro mensual", error: "Sin dato" }),
-        metrica(4, 30, 2, null, null, 80, { nombre: "Ahorro por caso" }),
+        metrica(4, 30, 2, null, null, 80, { nombre: "Ahorro semanal" }),
+        metrica(7, 50, 2, null, null, 9, { nombre: "Ahorro por caso" }),
         metrica(5, 40, 2, null, null, 12, { nombre: "Minutos ahorrados por caso" })
     ];
     const ahorro = ahorroMensualPorIniciativa(lista);
@@ -48,4 +49,20 @@ test("el ahorro mensual de cada iniciativa sale de su métrica de ahorro mensual
     assert.equal(ahorro.get("20"), null);
     assert.equal(ahorro.get("30"), 80);
     assert.equal(ahorro.has("40"), false);
+    // Un ahorro "por caso" no es un valor del mes
+    assert.equal(ahorro.has("50"), false);
+});
+
+test("los valores de cada iniciativa para sus ejecuciones salen de sus métricas de nivel 2", () => {
+    const lista = [
+        metrica(1, 10, 2, null, null, 3225, { nombre: "Ahorro mensual" }),
+        metrica(2, 10, 2, null, null, 180, { nombre: "Horas hombre ahorradas por mes" }),
+        metrica(3, 10, 2, null, null, 25, { nombre: "Minutos ahorrados por caso" }),
+        metrica(4, 10, 2, null, null, 72, { nombre: "Cobertura de automatización" }),
+        metrica(5, 10, 3, null, null, 9000, { nombre: "Horas hombre ahorradas por mes" }),
+        metrica(6, 20, 2, null, null, 50, { nombre: "Ahorro mensual" })
+    ];
+    const valores = valoresPorIniciativa(lista);
+    assert.deepEqual(valores.get("10"), { ahorro_mensual: 3225, horas_mensual: 180, minutos_por_caso: 25 });
+    assert.deepEqual(valores.get("20"), { ahorro_mensual: 50, horas_mensual: null, minutos_por_caso: null });
 });

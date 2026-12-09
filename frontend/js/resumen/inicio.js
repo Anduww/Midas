@@ -573,6 +573,8 @@ function resumenIniciativa(proyecto) {
     const mes = (estado.ejecucionesMes?.por_iniciativa || []).find(f => datos.codigo && f.codigo === datos.codigo.toUpperCase());
     const rapidos = estado.ejecucionesMes ? [
         { icono: "bi-cash-coin", etiqueta: t("ahorroEjecucionesMes"), valor: mes?.ahorro ?? null, categoria: "ahorro" },
+        { icono: "bi-person-check", etiqueta: t("ejecHorasMes"), valor: mes?.horas ?? null, categoria: "horas" },
+        { icono: "bi-stopwatch", etiqueta: t("ejecMinutosMes"), valor: mes?.minutos ?? null, decimales: 0, sufijo: " min" },
         { icono: "bi-play-circle", etiqueta: t("ejecucionesMesCorto"), valor: mes ? mes.total : 0, decimales: 0 },
         { icono: "bi-check-circle", etiqueta: t("ejecExitosas"), valor: mes ? mes.exitosas : 0, decimales: 0 },
         { icono: "bi-box-seam", etiqueta: t("ejecUnidades"), valor: mes ? mes.cantidad : null, decimales: 0 }
@@ -682,7 +684,9 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
                 i.className = "bi " + r.icono;
                 i.setAttribute("aria-hidden", "true");
                 const valor = r.valor === null || r.valor === undefined ? "—"
-                    : r.categoria === "ahorro" ? formatoMoneda(r.valor) : formatoNumero(r.valor, r.decimales);
+                    : r.categoria === "ahorro" ? formatoMoneda(r.valor)
+                    : r.categoria === "horas" ? formatoHorasEjecucion(r.valor)
+                    : formatoNumero(r.valor, r.decimales) + (r.sufijo || "");
                 dato.append(i, crear("strong", "", valor), crear("span", "", r.etiqueta));
                 dato.title = r.etiqueta + ": " + valor;
                 fila.append(dato);
@@ -768,6 +772,18 @@ function formatoFechaHora(valor) {
 
 function formatoAhorroEjecucion(valor) {
     return valor === null || valor === undefined ? "—" : formatoMoneda(valor, true);
+}
+
+// Horas hombre y minutos ahorrados de una ejecución o de un mes
+function formatoHorasEjecucion(valor) {
+    return valor === null || valor === undefined ? "—" : formatoNumero(valor, valor !== 0 && Math.abs(valor) < 10 ? 2 : 1) + " h";
+}
+function formatoMinutosEjecucion(valor) {
+    return valor === null || valor === undefined ? "—" : formatoNumero(Math.round(valor), 0) + " min";
+}
+// Ahorro por caso: el ahorro dividido por la cantidad procesada por las exitosas
+function ahorroPorCaso(ahorro, casos) {
+    return ahorro === null || ahorro === undefined || !casos ? null : ahorro / casos;
 }
 
 // PRISMA entrega "CÓDIGO | Nombre | Tipo": el código ya se muestra aparte, así que basta el nombre
@@ -870,6 +886,9 @@ function abrirDetalleEjecucion(fila) {
     agregar(t("colEstatus"), t("est_" + fila.estatus));
     agregar(t("colCantidad"), fila.cantidad === null ? null : formatoNumero(fila.cantidad, 2));
     agregar(t("colAhorroEjecucion"), formatoAhorroEjecucion(fila.ahorro));
+    agregar(t("colAhorroCaso"), formatoAhorroEjecucion(fila.ahorro_por_caso));
+    agregar(t("colHorasEjecucion"), formatoHorasEjecucion(fila.horas));
+    agregar(t("colMinutosEjecucion"), formatoMinutosEjecucion(fila.minutos));
     if (fila.detalle && typeof fila.detalle === "object" && !Array.isArray(fila.detalle)) {
         Object.entries(fila.detalle).forEach(([clave, valor]) => agregar(clave, valor));
     } else if (fila.detalle !== null && fila.detalle !== undefined) {
@@ -894,12 +913,15 @@ function pintarEjecuciones() {
     // Indicadores del mes
     const tot = datos.totales;
     const otras = tot.parciales + tot.canceladas + tot.timeout;
+    // Primera fila: los valores que generaron; segunda fila: cuántas ejecuciones y casos
     const indicadores = [
         ["bi-cash-coin", t("ejecAhorroMes"), formatoAhorroEjecucion(tot.ahorro), "ahorro"],
+        ["bi-person-check", t("ejecHorasMes"), formatoHorasEjecucion(tot.horas), "valor"],
+        ["bi-stopwatch", t("ejecMinutosMes"), formatoMinutosEjecucion(tot.minutos), "valor"],
+        ["bi-tag", t("ejecAhorroCaso"), formatoAhorroEjecucion(ahorroPorCaso(tot.ahorro, tot.cantidad_exitosas)), "valor"],
         ["bi-play-circle", t("ejecTotal"), formatoNumero(tot.total, 0), ""],
         ["bi-check-circle", t("ejecExitosas"), formatoNumero(tot.exitosas, 0), "ok"],
-        ["bi-x-circle", t("ejecFallidas"), formatoNumero(tot.fallidas, 0), "mal"],
-        ["bi-dash-circle", t("ejecOtras"), formatoNumero(otras, 0), "otro"],
+        ["bi-x-circle", t("ejecFallidasOtras"), formatoNumero(tot.fallidas, 0) + " / " + formatoNumero(otras, 0), "mal"],
         ["bi-box-seam", t("ejecUnidades"), tot.cantidad === null ? "—" : formatoNumero(tot.cantidad, 0), ""]
     ];
     document.getElementById("ejecNotaAhorro").textContent = datos.mes === datos.mes_actual
@@ -923,7 +945,7 @@ function pintarEjecuciones() {
         const fila = crear("tr");
         const celda = crear("td", "ejec-vacio", datos.cerrado ? t("ejecMesCerrado", { fecha: formatoFechaHora(datos.cerrado_en) })
             : filtrado ? t("ejecVacioFiltro") : t("ejecVacio"));
-        celda.colSpan = 6;
+        celda.colSpan = 9;
         fila.append(celda);
         cuerpo.replaceChildren(fila);
     } else {
@@ -943,7 +965,10 @@ function pintarEjecuciones() {
             detalle.append(boton);
             fila.append(ini, crear("td", "", formatoFechaHora(e.fecha_ejecucion)), estatus,
                 crear("td", "num", e.cantidad === null ? "—" : formatoNumero(e.cantidad, 2)),
-                crear("td", "num ejec-ahorro", formatoAhorroEjecucion(e.ahorro)), detalle);
+                crear("td", "num ejec-ahorro", formatoAhorroEjecucion(e.ahorro)),
+                crear("td", "num", formatoAhorroEjecucion(e.ahorro_por_caso)),
+                crear("td", "num", formatoHorasEjecucion(e.horas)),
+                crear("td", "num", formatoMinutosEjecucion(e.minutos)), detalle);
             return fila;
         }));
     }
@@ -957,7 +982,7 @@ function pintarEjecuciones() {
     if (!datos.por_iniciativa.length) {
         const fila = crear("tr");
         const celda = crear("td", "ejec-vacio", filtrado ? t("ejecVacioFiltro") : t("ejecVacio"));
-        celda.colSpan = 8;
+        celda.colSpan = 10;
         fila.append(celda);
         porIniciativa.replaceChildren(fila);
         return;
@@ -975,6 +1000,9 @@ function pintarEjecuciones() {
             crear("td", "num", formatoNumero(r.parciales + r.canceladas + r.timeout, 0)),
             crear("td", "num", r.cantidad === null ? "—" : formatoNumero(r.cantidad, 0)),
             crear("td", "num", formatoAhorroEjecucion(r.ahorro_por_ejecucion)),
+            crear("td", "num", formatoAhorroEjecucion(ahorroPorCaso(r.ahorro, r.cantidad_exitosas))),
+            crear("td", "num", formatoHorasEjecucion(r.horas)),
+            crear("td", "num", formatoMinutosEjecucion(r.minutos)),
             crear("td", "num ejec-ahorro", formatoAhorroEjecucion(r.ahorro)));
         return fila;
     }));

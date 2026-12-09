@@ -15,14 +15,14 @@
     <link href="../css/buttons.css" rel="stylesheet">
     <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
     <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
-    <link href="../css/resumen.css?v=20261208-capas" rel="stylesheet">
+    <link href="../css/resumen.css?v=20261208-valores" rel="stylesheet">
     <script>
         if (sessionStorage.getItem("midas.transicionInicio") === "1") {
             document.documentElement.classList.add("transicion-entrada");
             sessionStorage.removeItem("midas.transicionInicio");
         }
     </script>
-    <link href="../css/tema-claro.css?v=20261208-capas" rel="stylesheet">
+    <link href="../css/tema-claro.css?v=20261208-valores" rel="stylesheet">
     <link href="../css/responsivo.css?v=20261208-responsivo" rel="stylesheet">
 </head>
 <body>
@@ -218,6 +218,9 @@
                             <th data-i18n="colEstatus">Estatus</th>
                             <th class="num" data-i18n="colCantidad">Cantidad</th>
                             <th class="num" data-i18n="colAhorroEjecucion">Ahorro</th>
+                            <th class="num" data-i18n="colAhorroCaso">Ahorro por caso</th>
+                            <th class="num" data-i18n="colHorasEjecucion">Horas hombre</th>
+                            <th class="num" data-i18n="colMinutosEjecucion">Minutos ahorrados</th>
                             <th data-i18n="colDetalle">Detalle</th>
                         </tr></thead>
                         <tbody id="ejecFilas"></tbody>
@@ -244,6 +247,9 @@
                             <th class="num" data-i18n="ejecOtras">Otras</th>
                             <th class="num" data-i18n="colCantidad">Cantidad</th>
                             <th class="num" data-i18n="colValorEjecucion">Por ejecución</th>
+                            <th class="num" data-i18n="colAhorroCaso">Ahorro por caso</th>
+                            <th class="num" data-i18n="ejecHorasMes">Horas hombre ahorradas</th>
+                            <th class="num" data-i18n="ejecMinutosMes">Minutos ahorrados</th>
                             <th class="num" data-i18n="ejecAhorroMes">Ahorro del mes</th>
                         </tr></thead>
                         <tbody id="ejecPorIniciativa"></tbody>
@@ -270,7 +276,7 @@
         </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../js/resumen/idiomas.js?v=20261208-capas"></script>
-    <script src="../js/resumen/inicio.js?v=20261208-capas"></script>
+    <script src="../js/resumen/idiomas.js?v=20261208-valores"></script>
+    <script src="../js/resumen/inicio.js?v=20261208-valores"></script>
 </body>
 </html>

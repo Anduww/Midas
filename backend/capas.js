@@ -166,22 +166,51 @@ function capaIniciativa(metricas, moneda = null, proyectoId = null) {
 // Ahorro mensual de cada iniciativa (nivel 2), en dólares: Map proyecto_id -> valor.
 // Se toman sus métricas de ahorro con "mensual" en el nombre; si no hay, su única métrica de ahorro.
 // Si alguna de esas métricas no tiene dato, la iniciativa queda sin valor (nunca se toma como cero).
-function ahorroMensualPorIniciativa(metricas) {
+// Métricas de nivel 2 de cada iniciativa que cumplen "filtro": Map String(proyecto_id) -> métricas
+function porIniciativa(metricas, filtro) {
     const porProyecto = new Map();
-    metricas.filter(m => Number(m.capa) === 2 &&
-        categoriaDe(m.nombre, m.descripcion, m.grupo_global_nombre, m.grupo_global_descripcion)?.clave === "ahorro")
-        .forEach(m => {
-            const clave = String(m.proyecto_id);
-            if (!porProyecto.has(clave)) porProyecto.set(clave, []);
-            porProyecto.get(clave).push(m);
-        });
+    metricas.filter(m => Number(m.capa) === 2 && filtro(m)).forEach(m => {
+        const clave = String(m.proyecto_id);
+        if (!porProyecto.has(clave)) porProyecto.set(clave, []);
+        porProyecto.get(clave).push(m);
+    });
+    return porProyecto;
+}
+
+const textoMetrica = m => m.nombre + " " + (m.grupo_global_nombre || "");
+const categoriaMetrica = m => categoriaDe(m.nombre, m.descripcion, m.grupo_global_nombre, m.grupo_global_descripcion)?.clave;
+const esMensual = m => /mensual|\bmes\b|month/i.test(textoMetrica(m));
+const esPorCaso = m => /por caso|per case/i.test(textoMetrica(m));
+
+// Valor mensual de una categoría por iniciativa: prefiere las métricas "mensuales"; si no hay, la única de la categoría
+function mensualPorIniciativa(metricas, categoria) {
     const resultado = new Map();
-    porProyecto.forEach((lista, clave) => {
-        const mensuales = lista.filter(m => /mensual|mes|month/i.test(m.nombre + " " + (m.grupo_global_nombre || "")));
+    porIniciativa(metricas, m => categoriaMetrica(m) === categoria && !esPorCaso(m)).forEach((lista, clave) => {
+        const mensuales = lista.filter(esMensual);
         const elegidas = mensuales.length ? mensuales : lista.length === 1 ? lista : [];
         if (elegidas.length) resultado.set(clave, sumar(elegidas).valor);
     });
     return resultado;
 }
 
-module.exports = { NIVELES, categoriaDe, capaGlobal, capaIniciativa, ahorroMensualPorIniciativa };
+function ahorroMensualPorIniciativa(metricas) {
+    return mensualPorIniciativa(metricas, "ahorro");
+}
+
+// Lo que vale cada iniciativa para repartir entre sus ejecuciones (Map String(proyecto_id) -> valores):
+// el ahorro y las horas hombre del mes se reparten entre las exitosas; los minutos ahorrados por caso se multiplican por la cantidad.
+function valoresPorIniciativa(metricas) {
+    const ahorro = ahorroMensualPorIniciativa(metricas);
+    const horas = mensualPorIniciativa(metricas, "horas");
+    const minutos = new Map();
+    porIniciativa(metricas, m => esPorCaso(m) && /minutos?|minutes?/i.test(textoMetrica(m)))
+        .forEach((lista, clave) => minutos.set(clave, sumar(lista).valor));
+    const claves = new Set([...ahorro.keys(), ...horas.keys(), ...minutos.keys()]);
+    return new Map([...claves].map(clave => [clave, {
+        ahorro_mensual: ahorro.get(clave) ?? null,
+        horas_mensual: horas.get(clave) ?? null,
+        minutos_por_caso: minutos.get(clave) ?? null
+    }]));
+}
+
+module.exports = { NIVELES, categoriaDe, capaGlobal, capaIniciativa, ahorroMensualPorIniciativa, valoresPorIniciativa };

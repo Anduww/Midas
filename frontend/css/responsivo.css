@@ -63,7 +63,7 @@ img, svg, video, canvas { max-width: 100%; }
 /* Las 4 cifras del mes van en una fila si el recuadro es ancho, y en 2 x 2 si no (según el recuadro, no la pantalla) */
 .iniciativa-detalle { container-type: inline-size; }
 .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 34rem) { .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 30rem) { .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .iniciativas-barra { gap: .5rem .75rem; padding: .6rem var(--espacio); }
 
 /* ---------- Detalle por ejecución ---------- */
@@ -72,6 +72,11 @@ img, svg, video, canvas { max-width: 100%; }
 .ejec-filtros label:nth-child(2) { flex: 2 1 16rem; }
 .ejec-panel { padding: var(--espacio-panel); }
 .ejec-marco { max-height: clamp(18rem, calc(100dvh - 10rem), 32rem); }
+/* 8 cifras del mes: valores arriba, conteos abajo (4 + 4); 2 columnas en celular */
+.ejec-indicadores { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 991.98px) { .ejec-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ejec-indicadores > .ejec-tono-valor { border-color: rgba(23, 199, 230, .35); }
+.ejec-indicadores > .ejec-tono-valor > i { color: #17c7e6; }
 
 /* ---------- Panel de administración ---------- */
 .vista-admin .admin-indicadores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--espacio); }
@@ -139,3 +144,6 @@ img, svg, video, canvas { max-width: 100%; }
 
 /* Página antigua de métricas: la paginación baja de línea en celulares */
 .paginacion-metricas { flex-wrap: wrap; }
+
+/* Las etiquetas de las cifras bajan de línea en vez de cortarse */
+.ejec-indicador span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
