@@ -571,7 +571,10 @@ function resumenIniciativa(proyecto) {
     const principal = ahorros.find(r => /mensual|mes|month|mensal/i.test(r.nombre)) || ahorros[0] || null;
     // Datos rápidos: lo que hicieron sus ejecuciones en el mes en curso (Detalle por ejecución)
     const mes = (estado.ejecucionesMes?.por_iniciativa || []).find(f => datos.codigo && f.codigo === datos.codigo.toUpperCase());
-    const rapidos = estado.ejecucionesMes ? [
+    // Sin ejecuciones en el mes: en vez de cifras en cero se dice cuándo corrió por última vez
+    const sinEjecuciones = Boolean(estado.ejecucionesMes && !mes);
+    const ultimoMes = datos.codigo ? estado.ejecucionesMes?.ultimo_mes?.[datos.codigo.toUpperCase()] || null : null;
+    const rapidos = estado.ejecucionesMes && !sinEjecuciones ? [
         { icono: "bi-cash-coin", etiqueta: t("ahorroEjecucionesMes"), valor: mes?.ahorro ?? null, categoria: "ahorro" },
         { icono: "bi-person-check", etiqueta: t("ejecHorasMes"), valor: mes?.horas ?? null, categoria: "horas" },
         { icono: "bi-stopwatch", etiqueta: t("ejecMinutosMes"), valor: mes?.minutos ?? null, decimales: 0, sufijo: " min" },
@@ -581,7 +584,7 @@ function resumenIniciativa(proyecto) {
     ] : [];
     return {
         clave: datos.codigo || datos.nombre,
-        datos, principal, rapidos,
+        datos, principal, rapidos, sinEjecuciones, ultimoMes,
         resto: resultados.filter(r => r !== principal),
         ahorro: principal && principal.valor !== null ? principal.valor : null
     };
@@ -673,6 +676,14 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
             destacado.append(crear("span", "", item.principal.nombre),
                 crear("strong", "", item.principal.valor === null ? t("noDisponible") : formatoCategoria("ahorro", item.principal.valor)));
             cifras.append(destacado);
+        }
+        if (item.sinEjecuciones) {
+            const bloque = crear("div", "iniciativa-mes");
+            bloque.append(crear("h3", "", t("ejecucionesDelMes", { mes: nombreMes(estado.ejecucionesMes.mes) })),
+                crear("p", "iniciativa-sin-ejecuciones", item.ultimoMes
+                    ? t("sinEjecucionesMes", { mes: nombreMes(estado.ejecucionesMes.mes), ultimo: nombreMes(item.ultimoMes) })
+                    : t("sinEjecucionesNunca")));
+            cifras.append(bloque);
         }
         if (item.rapidos.length) {
             const bloque = crear("div", "iniciativa-mes");
@@ -783,7 +794,7 @@ function formatoMinutosEjecucion(valor) {
 }
 // Ahorro por caso: el ahorro dividido por la cantidad procesada por las exitosas
 function ahorroPorCaso(ahorro, casos) {
-    return ahorro === null || ahorro === undefined || !casos ? null : ahorro / casos;
+    return ahorro === null || ahorro === undefined ? null : casos ? ahorro / casos : 0;
 }
 
 // PRISMA entrega "CÓDIGO | Nombre | Tipo": el código ya se muestra aparte, así que basta el nombre
@@ -800,7 +811,7 @@ async function cargarEjecucionesMes() {
         if (respuesta.status === 401) return cerrarSesionVencida();
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const datos = await respuesta.json();
-        estado.ejecucionesMes = { mes: datos.mes, por_iniciativa: datos.por_iniciativa };
+        estado.ejecucionesMes = { mes: datos.mes, por_iniciativa: datos.por_iniciativa, ultimo_mes: datos.ultimo_mes_por_iniciativa || {} };
         if (vistaIniciativas.idContenedor) pintarResultadosPorProyecto(vistaIniciativas.metricas, vistaIniciativas.idContenedor);
     } catch (error) {
         console.warn("No se pudieron cargar las ejecuciones del mes:", error);
@@ -1273,7 +1284,8 @@ function pintarMes() {
         } else if (clave === claveMes(new Date())) {
             // Un mes a medias no se compara con un mes completo
             const hoy = new Date();
-            nota.textContent = t("mesEnCurso", { d: hoy.getDate(), n: new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate() });
+            nota.textContent = t("mesEnCurso", { d: hoy.getDate() - 1, // días completos, como api_meses_operacion
+                n: new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate() });
         } else if (!previo) {
             nota.textContent = t("sinMesAnterior");
         } else {

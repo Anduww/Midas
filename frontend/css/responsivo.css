@@ -147,3 +147,5 @@ img, svg, video, canvas { max-width: 100%; }
 
 /* Las etiquetas de las cifras bajan de línea en vez de cortarse */
 .ejec-indicador span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+
+.iniciativa-sin-ejecuciones { margin: 0; padding: .75rem .9rem; border: 1px dashed rgba(148, 178, 204, .3); border-radius: .6rem; color: var(--midas-muted); font-size: .85rem; }

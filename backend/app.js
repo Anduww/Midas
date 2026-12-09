@@ -1268,8 +1268,8 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
         const params = [inicio, fin, codigo, estatus];
 
-        const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen] = await Promise.all([
-            pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id
+        const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses] = await Promise.all([
+            pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id, fecha_implementacion::text AS implementada
                         FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
             pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
                                COUNT(*) FILTER (WHERE e.estatus = 'EXITOSA')::int AS exitosas,
@@ -1302,7 +1302,12 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             obtenerResumenDashboard().catch(error => {
                 console.error("No se pudo calcular el ahorro de las ejecuciones:", error.message);
                 return null;
-            })
+            }),
+            // Último mes con ejecuciones de cada iniciativa: para las que no corrieron en el mes consultado
+            pool.query(`SELECT codigo, to_char(MAX(mes), 'YYYY-MM') AS mes FROM (
+                            SELECT upper(codigo) AS codigo, mes FROM public.prisma_ejecucion_cierre WHERE total > 0
+                            UNION ALL SELECT upper(codigo), date_trunc('month', dia)::date FROM public.prisma_ejecucion) m
+                        GROUP BY codigo`)
         ]);
 
         const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
@@ -1313,21 +1318,31 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             proyecto_id: nombres.get(fila.codigo)?.proyecto_id || null
         });
         // Valor de cada ejecución exitosa, con las métricas de nivel 2 de su iniciativa:
-        //   ahorro y horas hombre = valor mensual de la iniciativa repartido entre las exitosas del mes
-        //     (en el mes en curso, solo la parte del mes ya transcurrida: días transcurridos / días del mes);
+        //   ahorro y horas hombre = lo que la iniciativa generó en el mes, repartido entre sus exitosas del mes.
+        //     Lo generado se cuenta igual que en el Detalle global (api_meses_operacion): valor mensual x días en operación
+        //     dentro del mes (desde su implementación y, en el mes en curso, hasta el inicio de hoy) / (365,25 / 12);
         //   minutos ahorrados = cantidad procesada x minutos ahorrados por caso.
         const valoresIniciativa = resumen ? valoresPorIniciativa(resumen.metricas) : new Map();
         const diasMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
-        const diasTranscurridos = mes === mesActual ? Number(diaPrisma(new Date()).slice(8, 10)) : diasMes;
+        // Días completos del mes en curso (hasta el inicio de hoy, como el Detalle global)
+        const diasTranscurridos = mes === mesActual ? Number(diaPrisma(new Date()).slice(8, 10)) - 1 : diasMes;
         const exitosasMes = new Map(exitosasDetalle.rows.map(f => [f.codigo, f.exitosas]));
         cierres.rows.forEach(f => exitosasMes.set(f.codigo, (exitosasMes.get(f.codigo) || 0) + f.exitosas));
         const valorEjecucion = new Map();
+        const DIAS_POR_MES = 365.25 / 12;
+        const finConteo = Math.min(Date.parse(fin), Date.parse(diaPrisma(new Date())));
+        const mesesEnOperacionDelMes = implementada => {
+            const desde = Math.max(Date.parse(inicio), implementada ? Date.parse(implementada) : -Infinity);
+            return Math.max(0, finConteo - desde) / 86400000 / DIAS_POR_MES;
+        };
         const valorDeEjecucion = cod => {
             if (valorEjecucion.has(cod)) return valorEjecucion.get(cod);
             const proyectoId = nombres.get(cod)?.proyecto_id;
             const v = (proyectoId === null || proyectoId === undefined ? null : valoresIniciativa.get(String(proyectoId))) || {};
             const exitosas = exitosasMes.get(cod) || 0;
-            const repartir = mensual => mensual === null || mensual === undefined || !exitosas ? null : mensual * diasTranscurridos / diasMes / exitosas;
+            const meses = mesesEnOperacionDelMes(nombres.get(cod)?.implementada);
+            // Sin exitosas en el mes, sus ejecuciones no generaron valor: cero (no "sin dato")
+            const repartir = mensual => mensual === null || mensual === undefined ? null : exitosas ? mensual * meses / exitosas : 0;
             valorEjecucion.set(cod, {
                 mensual: v.ahorro_mensual ?? null,
                 valor: repartir(v.ahorro_mensual),
@@ -1371,7 +1386,7 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
                 horas_por_ejecucion: v.horas,
                 horas: v.horas === null ? null : v.horas * f.exitosas,
                 minutos_por_caso: v.minutos_por_caso,
-                minutos: v.minutos_por_caso === null || f.cantidad_exitosas === null ? null : v.minutos_por_caso * f.cantidad_exitosas
+                minutos: v.minutos_por_caso === null ? null : v.minutos_por_caso * (f.cantidad_exitosas || 0)
             };
         }).sort((a, b) => (b.ahorro ?? -1) - (a.ahorro ?? -1) || b.total - a.total || a.codigo.localeCompare(b.codigo));
 
@@ -1403,6 +1418,7 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
             por_iniciativa: iniciativasMes,
             dias_mes: diasMes,
             dias_transcurridos: diasTranscurridos,
+            ultimo_mes_por_iniciativa: Object.fromEntries(ultimosMeses.rows.map(f => [f.codigo, f.mes])),
             ejecuciones: filas.rows.map(fila => {
                 const v = valorDeEjecucion(fila.codigo);
                 const exitosa = fila.estatus === "EXITOSA";
@@ -1410,8 +1426,8 @@ app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
                     ...conNombre(fila),
                     ahorro: v.valor === null ? null : exitosa ? v.valor : 0,
                     horas: v.horas === null ? null : exitosa ? v.horas : 0,
-                    minutos: v.minutos_por_caso === null || fila.cantidad === null ? null : exitosa ? v.minutos_por_caso * fila.cantidad : 0,
-                    ahorro_por_caso: v.valor === null || !exitosa || !fila.cantidad ? null : v.valor / fila.cantidad
+                    minutos: v.minutos_por_caso === null ? null : exitosa ? v.minutos_por_caso * (fila.cantidad || 0) : 0,
+                    ahorro_por_caso: v.valor === null ? null : exitosa && fila.cantidad ? v.valor / fila.cantidad : 0
                 };
             }),
             pagina,
