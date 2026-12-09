@@ -1,6 +1,6 @@
 /* Panel de administración: estilo común de las pestañas rediseñadas (.vista-admin) */
 .vista-admin.active { display: grid; gap: .85rem; }
-.vista-admin .admin-indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.vista-admin .admin-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
 .admin-indicador { display: flex; align-items: center; gap: .9rem; padding: .85rem 1rem; }
 .admin-indicador > div { min-width: 0; }
 .admin-indicador .aro { width: 2.6rem; height: 2.6rem; border-width: 1.5px; font-size: 1.15rem; }
@@ -30,6 +30,7 @@
 .nav-panel .nav-link.active { border-color: #087b8c; background: linear-gradient(100deg, rgba(0, 217, 232, .26), rgba(0, 217, 232, .09)); color: #f5fbff; }
 .nav-panel .nav-link:focus-visible { outline-offset: -2px; }
 .nav-panel-final { margin-left: auto; padding-left: .3rem; border-left: 1px solid rgba(87, 136, 160, .25); }
+.nav-panel .nav-item { min-width: 0; }
 
 /* Fuentes de PRISMA */
 .admin-aviso { display: flex; gap: .55rem; padding: .9rem 1.1rem; color: var(--midas-muted); font-size: .83rem; }
@@ -178,7 +179,6 @@
     .pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .filtros { grid-template-columns: minmax(0, 1fr); }
     .revision-datos { grid-template-columns: minmax(0, 1fr); }
-    .vista-admin .admin-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 575.98px) {
     .admin-encabezado { position: relative; }
@@ -303,12 +303,18 @@
 .nivel[data-nivel="error"] { border-color: rgba(255, 120, 120, .4); background: rgba(255, 99, 99, .1); color: #ff9c9c; }
 
 @media (max-width: 1249.98px) {
-    .nav-panel .nav-link { padding-inline: .7rem; font-size: .82rem; }
+    /* Las pestañas se reparten en filas parejas en lugar de dejar una sola abajo */
+    #navAdministracion .nav-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #navAdministracion .nav-panel .nav-item.d-none { display: none; }
+    .nav-panel .nav-link { width: 100%; height: 100%; justify-content: flex-start; padding-inline: .7rem; font-size: .82rem; text-align: left; }
     .nav-panel-final { margin-left: 0; padding-left: 0; border-left: 0; }
 }
 @media (max-width: 767.98px) {
-    #navAdministracion .nav-panel { width: max-content; flex-wrap: nowrap; }
+    #navAdministracion { overflow-x: visible; }
+    #navAdministracion .nav-panel { width: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #navAdministracion .nav-link { white-space: normal; }
     .nav-panel-final { margin-left: 0; }
+}
 }
 @media (max-width: 1199.98px) {
     .comparacion { grid-template-columns: minmax(0, 1fr); }
@@ -358,4 +364,30 @@
 .metrica-formula > .elementos-panel { margin-top: 0; padding-top: .9rem; border-top: 1px solid rgba(87, 136, 160, .22); }
 @media (max-width: 991.98px) {
     .metrica-formula > .elementos-panel { margin-top: 0; }
+}
+
+/* Tablas del panel hasta pantallas de portátil: tarjetas con tantas columnas de datos como quepan */
+@media (max-width: 1199.98px) {
+    /* Tablas: cada fila se lee como una tarjeta, con el nombre de la columna en cada dato */
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > thead { display: none; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody { display: block; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .55rem .9rem; padding: .85rem 1rem; border-bottom: 1px solid rgba(87, 136, 160, .2); }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td { display: grid; align-content: start; gap: .15rem; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td[data-etiqueta]::before { color: var(--midas-muted); font-size: .68rem; content: attr(data-etiqueta); }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td:is([colspan], :has(.admin-nombre), .position-sticky) { grid-column: 1 / -1; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky { position: static !important; background: transparent !important; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td :is(.admin-nombre, code, .usuario-cuenta) { min-width: 0; max-width: 100%; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td .usuario-acciones { justify-content: flex-start; min-width: 0; }
+@media (max-width: 1199.98px) {
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.admin-numero { display: none; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky::before { display: none; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky { justify-items: end; }
+}
+@media (max-width: 1199.98px) {
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td[data-etiqueta="N°"] { display: none; }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td { justify-items: start; }
+}
+@media (max-width: 575.98px) {
+    .vista-admin .admin-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    .vista-admin .admin-indicadores > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

@@ -198,3 +198,12 @@ html[data-tema="claro"] :is(.ejec-parcial, .ejec-cancelada, .ejec-timeout) { col
 html[data-tema="claro"] .ejec-ver { border-color: #9fd3dc; color: var(--midas-acento); }
 html[data-tema="claro"] .ejec-detalle pre { background: #eef3f7; }
 html[data-tema="claro"] .ejec-cuenta { background: #e6edf2; }
+html[data-tema="claro"] .iniciativas-chip[aria-pressed="true"], html[data-tema="claro"] .iniciativa-ver-ejecuciones { border-color: #7fcbd6; background: #e3f4f7; color: var(--midas-acento); }
+html[data-tema="claro"] .iniciativa-item[aria-selected="true"] { border-color: #7fcbd6; background: #e3f4f7; }
+html[data-tema="claro"] .iniciativa-item:hover { background: #f1f7f9; }
+html[data-tema="claro"] .iniciativa-item-valor, html[data-tema="claro"] .iniciativa-cabecera h2 { color: var(--midas-titulo); }
+html[data-tema="claro"] .iniciativa-item-barra { background: linear-gradient(90deg, #0597aa var(--ancho), #e1e9ef var(--ancho)); }
+html[data-tema="claro"] .ejec-indicadores > .ejec-tono-ahorro { background: #e8f7ef; }
+html[data-tema="claro"] .proyecto-rapido-ahorro { background: #e8f7ef; }
+html[data-tema="claro"] .ejec-ahorro { color: #138a4a; }
+html[data-tema="claro"] .mes-nota[data-direccion="baja"] { color: #c23b3b; }

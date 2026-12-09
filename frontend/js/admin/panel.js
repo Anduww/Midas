@@ -1944,3 +1944,15 @@ Promise.all([cargarProyectos(), cargarVariables()]).then(function () {
     }
     if (esSuper) cargarUsuarios();
 });
+
+// En pantallas angostas las tablas se ven como tarjetas: cada celda lleva el nombre de su columna
+function etiquetarTablaAdmin(cuerpo) {
+    const titulos = [...cuerpo.closest("table").querySelectorAll("thead th")].map(th => th.textContent.trim());
+    cuerpo.querySelectorAll(":scope > tr").forEach(fila => [...fila.children].forEach((celda, i) => {
+        if (titulos[i] && celda.dataset.etiqueta !== titulos[i]) celda.dataset.etiqueta = titulos[i];
+    }));
+}
+document.querySelectorAll(".vista-admin .table-responsive > table > tbody").forEach(cuerpo => {
+    etiquetarTablaAdmin(cuerpo);
+    new MutationObserver(() => etiquetarTablaAdmin(cuerpo)).observe(cuerpo, { childList: true });
+});

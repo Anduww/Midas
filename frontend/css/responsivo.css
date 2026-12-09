@@ -1,0 +1,135 @@
+/* Capa responsiva común de MIDAS: se carga al final de cada página.
+   Los recuadros se acomodan solos al ancho Y al alto de la pantalla (portátil, monitor, tablet o celular):
+   - tamaños fluidos con clamp() en lugar de medidas fijas,
+   - rejillas que reparten columnas según el espacio (auto-fit),
+   - en pantallas bajas (portátiles con zoom) todo se compacta para que quepa sin desbordar. */
+
+:root {
+    /* Espacios y tamaños que crecen o se encogen con la pantalla */
+    --espacio: clamp(.6rem, .35rem + .6vw, 1rem);
+    --espacio-panel: clamp(.75rem, .45rem + .8vw, 1.25rem);
+    --cifra-grande: clamp(1.6rem, .9rem + 1.6vw + 1.2vh, 3.2rem);
+}
+
+img, svg, video, canvas { max-width: 100%; }
+.principal, main { min-width: 0; }
+.vista, .iniciativas-vista, .vista-admin.active { gap: var(--espacio); }
+.panel { overflow-wrap: anywhere; }
+
+/* ---------- Encabezado del Resumen: título a la izquierda, controles en una sola fila ---------- */
+.encabezado { flex-wrap: wrap; gap: .6rem 1rem; margin-bottom: var(--espacio); }
+.encabezado > div:first-child { flex: 1 1 18rem; min-width: 0; }
+.encabezado-acciones { flex: 0 1 auto; flex-wrap: nowrap; }
+.encabezado h1 { font-size: clamp(1.15rem, .9rem + .7vw, 1.4rem); }
+.encabezado p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* ---------- Detalle global ---------- */
+.ahorro-heroe { gap: clamp(.45rem, 1.2vh, .8rem); padding: clamp(.9rem, 2vh, 1.4rem) var(--espacio-panel) clamp(.7rem, 1.5vh, 1rem); }
+.ahorro-titulo { font-size: clamp(1.2rem, .7rem + 1.4vw + .4vh, 2.3rem); }
+.ahorro-total { padding: clamp(.3rem, .8vh, .5rem) clamp(1rem, 3vw, 2.2rem); font-size: var(--cifra-grande); }
+.ahorro-ritmos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--espacio); }
+.ritmo { padding: clamp(.5rem, 1.2vh, .75rem) .8rem; }
+.ritmo > i { font-size: clamp(1.3rem, 1rem + .8vw, 1.9rem); }
+
+.mes-bloque { padding: clamp(.7rem, 1.6vh, .9rem) var(--espacio-panel); }
+.mes-encabezado { margin-bottom: clamp(.5rem, 1.2vh, .8rem); }
+.mes-tarjetas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--espacio); }
+.mes-tarjeta { gap: .25rem; padding: clamp(.6rem, 1.6vh, 1rem) .7rem; }
+.mes-tarjeta > i { font-size: clamp(1.6rem, 1rem + 1.2vw + 1vh, 3rem); }
+.mes-valor { font-size: clamp(1.2rem, .8rem + 1vw + .5vh, 2rem); }
+
+.indicadores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--espacio); }
+.indicador { padding: clamp(.65rem, 1.5vh, 1rem) .8rem; }
+.indicador-valor { font-size: clamp(1.05rem, .8rem + .7vw, 1.5rem); }
+
+/* Paneles de tabla y gráfica: misma altura, pero nunca más alta que la pantalla */
+.paneles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--espacio); }
+.panel-columna { height: clamp(20rem, calc(100dvh - 8rem), 26rem); }
+
+/* ---------- Detalle por iniciativa: la lista nunca pasa del recuadro ni de la pantalla ---------- */
+.iniciativas-cuerpo { grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr); gap: var(--espacio); align-items: stretch; }
+/* contain: size hace que la lista tome la altura del detalle (con su propio desplazamiento) en vez de estirar la página */
+.iniciativas-lista { position: sticky; top: .75rem; contain: size; min-height: min(26rem, calc(100dvh - 1.5rem)); height: auto; max-height: calc(100dvh - 1.5rem); align-self: stretch; }
+.iniciativas-items { flex: 1 1 auto; min-height: 0; }
+.iniciativa-detalle { align-self: start; gap: var(--espacio); padding: var(--espacio-panel); }
+.iniciativa-cabecera h2 { font-size: clamp(1rem, .85rem + .4vw, 1.15rem); }
+.iniciativa-cifras .proyecto-destacado strong { font-size: clamp(1.3rem, 1rem + 1vw, 1.7rem); }
+/* Las 4 cifras del mes van en una fila si el recuadro es ancho, y en 2 x 2 si no (según el recuadro, no la pantalla) */
+.iniciativa-detalle { container-type: inline-size; }
+.iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 34rem) { .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.iniciativas-barra { gap: .5rem .75rem; padding: .6rem var(--espacio); }
+
+/* ---------- Detalle por ejecución ---------- */
+.ejec-filtros { gap: .6rem var(--espacio); padding: .75rem var(--espacio-panel); }
+.ejec-filtros label { flex: 1 1 12rem; }
+.ejec-filtros label:nth-child(2) { flex: 2 1 16rem; }
+.ejec-panel { padding: var(--espacio-panel); }
+.ejec-marco { max-height: clamp(18rem, calc(100dvh - 10rem), 32rem); }
+
+/* ---------- Panel de administración ---------- */
+.vista-admin .admin-indicadores { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--espacio); }
+.pasos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--espacio); }
+.filtros { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.filtros > :last-child { align-self: end; }
+.admin-encabezado, .admin-cuerpo { padding-inline: var(--espacio-panel); }
+.elementos-lista { max-height: clamp(14rem, 45dvh, 21rem); }
+
+/* ---------- Pantallas bajas (portátiles de 13-15" o con zoom): todo más compacto ---------- */
+@media (min-width: 992px) and (max-height: 820px) {
+    .principal { padding-top: .75rem; }
+    .lateral { padding-block: .9rem; }
+    .lateral-marca { margin-bottom: 1rem; }
+    .lateral-enlace { padding-block: .45rem; }
+    .lateral-sonda { width: 6.5rem; }
+    .encabezado p { -webkit-line-clamp: 1; }
+    .selector-barra, .boton-barra { min-height: 2.5rem; }
+    .boton-cuenta-iniciales { width: 1.9rem; height: 1.9rem; }
+    .ahorro-notas, .ahorro-pie { font-size: .72rem; }
+    .mes-encabezado h2 { font-size: 1.05rem; }
+    .mes-tarjeta .etiqueta { font-size: .68rem; }
+    .indicador .aro { width: 2.3rem; height: 2.3rem; font-size: 1.05rem; }
+    .panel-cabecera { padding-top: 1rem !important; }
+    .panel-cabecera .aro { width: 2.3rem; height: 2.3rem; font-size: 1rem; }
+    #navAdministracion { padding-top: .6rem !important; }
+    .nav-panel .nav-link { padding-block: .45rem; }
+    main.py-4 { padding-top: 1rem !important; }
+    #encabezadoSeccion { margin-bottom: 1rem !important; }
+    .pasos li { padding-block: .55rem; }
+    .pasos .aro { width: 1.9rem; height: 1.9rem; }
+}
+
+/* ---------- Tablet ---------- */
+@media (max-width: 991.98px) {
+    .encabezado-acciones { flex-wrap: wrap; }
+    .iniciativas-cuerpo { grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+    .iniciativas-cuerpo { grid-template-columns: minmax(0, 1fr); }
+    .iniciativas-lista { position: static; contain: none; height: auto; min-height: 0; max-height: min(22rem, 55dvh); }
+    .panel-columna { height: auto; min-height: 0; }
+    .panel-columna .tabla-marco { max-height: 24rem; }
+    .grafica-filas { min-height: 15rem; }
+    .ejec-marco { max-height: 34rem; }
+}
+
+/* ---------- Celular ---------- */
+@media (max-width: 575.98px) {
+    /* Idioma, moneda y cuenta en una sola fila */
+    .encabezado-acciones { width: 100%; flex-wrap: nowrap; gap: .4rem; }
+    .encabezado-acciones > * { flex: 0 0 auto; min-width: 0; }
+    .encabezado-acciones > .selector-barra { flex: 1 1 0; padding-left: .6rem; }
+    .encabezado-acciones .selector-barra .form-select { max-width: none; width: 100%; min-width: 0; padding-left: .25rem; }
+    .encabezado-acciones .boton-barra, .encabezado-acciones .boton-moneda { padding-inline: .55rem; }
+    .encabezado p { -webkit-line-clamp: 3; }
+    .ahorro-ritmos, .mes-tarjetas, .indicadores, .ejec-indicadores, .vista-admin .admin-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .indicadores > :last-child:nth-child(odd), .vista-admin .admin-indicadores > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .mes-tarjeta .etiqueta { font-size: .64rem; }
+    .pasos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 359.98px) {
+    .ahorro-ritmos, .mes-tarjetas, .indicadores, .ejec-indicadores, .vista-admin .admin-indicadores, .pasos { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Página antigua de métricas: la paginación baja de línea en celulares */
+.paginacion-metricas { flex-wrap: wrap; }
