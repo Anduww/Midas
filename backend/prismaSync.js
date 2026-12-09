@@ -531,8 +531,12 @@ function crearSincronizacionPrisma({
             if (!forzar) {
                 const toca = await pool.query(
                     `SELECT COALESCE(MAX(inicio) FILTER (WHERE estado = 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '24 hours', true) AS diaria,
-                        COALESCE(MAX(inicio) FILTER (WHERE estado <> 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1) <= NOW() - INTERVAL '1 hour', true) AS sin_fallo_reciente
+                        COALESCE((SELECT inicio <= NOW() - CASE WHEN error_codigo = 'ERROR_RED' THEN INTERVAL '5 minutes' ELSE INTERVAL '1 hour' END
+                                  FROM public.prisma_sincronizacion
+                                  WHERE estado <> 'exito' AND resumen ->> 'ambiente' IS NOT DISTINCT FROM $1
+                                  ORDER BY inicio DESC LIMIT 1), true) AS sin_fallo_reciente
                      FROM public.prisma_sincronizacion`, [ambiente()]);
+                // Tras un fallo se espera 1 hora; si fue de red (PRISMA apagado o reiniciándose), se reintenta en la siguiente revisión
                 if (!toca.rows[0].sin_fallo_reciente) return null;
                 if (!toca.rows[0].diaria) {
                     nuevas = await detectarNuevas();
@@ -556,8 +560,9 @@ function crearSincronizacionPrisma({
                 mensaje: errores.length ? "Sincronización con PRISMA con errores: " + errores[0].codigo : "Sincronización con PRISMA completada",
                 detalle: (mensaje ? mensaje + " | " : "") + JSON.stringify(resumen)
             });
-            alTerminar();
-            return { id, estado, errores, resumen };
+            const resultado = { id, estado, errores, resumen };
+            alTerminar(resultado);
+            return resultado;
         } finally {
             if (tomado && !roto) {
                 await candado.query("SELECT pg_advisory_unlock($1)", [CLAVE_BLOQUEO]).catch(error => { roto = error; });

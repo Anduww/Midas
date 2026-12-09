@@ -106,6 +106,8 @@ PRISMA_DB_SCHEMA=public
 
 Las variables `PRISMA_DB_*` no son obligatorias. Si no se indican, MIDAS utiliza la misma conexión de `DB_*` y busca el esquema `prisma`. Los valores `PRISMA_DB_*` que no se especifiquen usan el valor equivalente `DB_*`. `PRISMA_DB_SCHEMA` debe ser el esquema real donde estén las tablas requeridas.
 
+En desarrollo, con el PRISMA local en Docker (`docker compose -f docker-compose.yml -f docker-compose.midas.yml up -d` en el repositorio de PRISMA), su PostgreSQL queda en `127.0.0.1:5433` con el esquema `public`. MIDAS abre esa conexión en modo solo lectura y la usa como respaldo: los cálculos usan lo leído de la API.
+
 No compartas ni subas `backend/.env`, contraseñas ni tokens. No pegues secretos en capturas, tickets ni mensajes.
 
 ### 5. Instalar dependencias
