@@ -149,3 +149,27 @@ img, svg, video, canvas { max-width: 100%; }
 .ejec-indicador span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
 
 .iniciativa-sin-ejecuciones { margin: 0; padding: .75rem .9rem; border: 1px dashed rgba(148, 178, 204, .3); border-radius: .6rem; color: var(--midas-muted); font-size: .85rem; }
+
+/* ---------- Lista desplegable de proyectos: queda dentro del campo y de la pantalla ---------- */
+.selector-lista { position: relative; min-width: 0; }
+.selector-lista-nativo { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; overflow: hidden; clip: rect(0 0 0 0); border: 0 !important; opacity: 0; pointer-events: none; }
+.campo-icono .selector-lista-boton { padding-left: 2.6rem; }
+.selector-lista-boton { display: flex; align-items: center; width: 100%; min-width: 0; text-align: left; }
+.selector-lista-texto { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow: hidden; }
+.selector-lista-codigo { flex: 0 0 auto; padding: .05rem .4rem; border: 1px solid rgba(23, 199, 230, .35); border-radius: .35rem; color: #6fe3f5; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .78em; }
+.selector-lista-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selector-lista-menu { position: absolute; z-index: 1060; top: calc(100% + .35rem); left: 0; display: flex; flex-direction: column; width: 100%; min-width: min(22rem, 90vw); max-width: min(40rem, calc(100vw - 2rem)); padding: .5rem; border: 1px solid rgba(23, 199, 230, .35); border-radius: .75rem; background: #071422; box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, .55); }
+.selector-lista-menu[hidden] { display: none; }
+.selector-lista-menu.hacia-arriba { top: auto; bottom: calc(100% + .35rem); }
+.selector-lista-buscar { flex: 0 0 auto; margin-bottom: .4rem; }
+.selector-lista-opciones { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.selector-lista-opcion { display: flex; align-items: center; gap: .55rem; min-width: 0; padding: .45rem .55rem; border-radius: .5rem; color: #dbe9f5; font-size: .88rem; cursor: pointer; }
+.selector-lista-opcion[hidden] { display: none; }
+.selector-lista-opcion:hover, .selector-lista-opcion.activa { background: rgba(23, 199, 230, .14); color: #fff; }
+.selector-lista-opcion[aria-selected="true"] { font-weight: 600; }
+.selector-lista-vacio { margin: .5rem; color: var(--midas-muted, #8aa3b8); font-size: .85rem; }
+html[data-tema="claro"] .selector-lista-menu { border-color: rgba(8, 120, 150, .3); background: #fff; box-shadow: 0 1rem 2.5rem rgba(15, 40, 60, .18); }
+html[data-tema="claro"] .selector-lista-opcion { color: #12263a; }
+html[data-tema="claro"] .selector-lista-opcion:hover, html[data-tema="claro"] .selector-lista-opcion.activa { background: rgba(8, 150, 180, .12); color: #0b1d2c; }
+html[data-tema="claro"] .selector-lista-codigo { border-color: rgba(8, 120, 150, .35); color: #0a7d93; }
+.selector-lista-opcion .selector-lista-codigo { min-width: 10.5em; text-align: center; }
