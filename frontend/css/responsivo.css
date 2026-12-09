@@ -4,6 +4,12 @@
    - rejillas que reparten columnas según el espacio (auto-fit),
    - en pantallas bajas (portátiles con zoom) todo se compacta para que quepa sin desbordar. */
 
+/* Escala de toda la página: todo (Bootstrap y MIDAS) está en rem, así que al ajustar el tamaño base
+   se achican o agrandan juntos textos, recuadros, botones y márgenes según el ancho y el alto de la pantalla.
+   Monitor grande: 16px · portátil 1536x864: ~15px · 1366x768: ~14px · portátil bajo o con zoom (1330x640): 13px · celular: 14px. */
+html { font-size: clamp(12.5px, calc(.4vw + .5vh + 4.5px), 16px); }
+@media (max-width: 767.98px) { html { font-size: clamp(14px, calc(.5vw + 12.5px), 15px); } }
+
 :root {
     /* Espacios y tamaños que crecen o se encogen con la pantalla */
     --espacio: clamp(.6rem, .35rem + .6vw, 1rem);
