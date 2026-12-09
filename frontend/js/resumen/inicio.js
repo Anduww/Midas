@@ -1339,7 +1339,7 @@ function actualizarIndicadores(metricas, proyectosPrisma, horas) {
     mostrarTotal("kpiEjecuciones", "notaEjecuciones", "ejecuciones");
     mostrarTotal("kpiPlaybooks", "notaPlaybooks", "playbooks");
     document.getElementById("kpiProyectos").textContent = formatoNumero(proyectosPrisma);
-    // Ejecuciones que los bots reportaron a PRISMA desde el inicio (no estimadas)
+    // Ejecuciones que las iniciativas reportaron a PRISMA desde el inicio (no estimadas)
     const reportadas = estado.ejecucionesPrisma;
     document.getElementById("kpiExito").textContent = reportadas?.total
         ? formatoNumero(reportadas.exitosas / reportadas.total * 100, 1) + " %" : "—";

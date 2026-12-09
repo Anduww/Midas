@@ -1129,7 +1129,7 @@ async function obtenerResumenDashboard() {
         console.error("No se pudo leer la fecha de inicio del contador:", error.message);
     }
 
-    // Ejecuciones que los bots reportaron a PRISMA desde el inicio: detalle del mes en curso + meses cerrados
+    // Ejecuciones que las iniciativas reportaron a PRISMA desde el inicio: detalle del mes en curso + meses cerrados
     let ejecucionesPrisma = null;
     try {
         const r = await pool.query(`SELECT
