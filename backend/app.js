@@ -1164,7 +1164,7 @@ async function obtenerResumenDashboard() {
 }
 
 // ---------- TIPOS DE CAMBIO (para mostrar el ahorro en la moneda de cada país) ----------
-// El ahorro se calcula en dólares. El día 1 de cada mes (y en cada reinicio, si el mes aún no las tiene)
+// El ahorro se calcula en dólares. Cada 24 h (y en cada reinicio, si faltan o tienen más de 24 h)
 // MIDAS lee las tasas de una API de tipos de cambio y las guarda como el valor del mes (tipo_cambio_mes).
 // public.tipo_cambio conserva la última tasa de cada moneda; un administrador puede corregirla a mano.
 // Los valores iniciales son solo de referencia, hasta la primera lectura.
@@ -1179,6 +1179,8 @@ const tiposCambio = crearTiposCambio({
     alGuardar: () => { cacheResumenDashboard = null; }
 });
 let tiposCambioAutomaticos = false;
+// Los tipos de cambio salen solo de la API; escribirlos a mano queda apagado salvo TIPOS_CAMBIO_MANUAL=true
+const tiposCambioManuales = () => process.env.TIPOS_CAMBIO_MANUAL === "true";
 
 async function obtenerTiposCambio() {
     const mes = mesDe(new Date());
@@ -1196,9 +1198,10 @@ async function obtenerTiposCambio() {
         base: "USD",
         mes: mes.slice(0, 7),
         automatico: tiposCambioAutomaticos,
+        manual_habilitado: tiposCambioManuales(),
         fuente: fuentes.size === 1 ? [...fuentes][0] : "mixta",
         tasas: Object.fromEntries(r.rows.map(f => [f.moneda, Number(f.tasa)])),
-        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa), fuente: f.moneda === "USD" ? "base" : f.fuente || "inicial" }))
+        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa), fuente: f.fuente || (f.moneda === "USD" ? "base" : "inicial") }))
     };
 }
 
@@ -2502,7 +2505,7 @@ app.listen(PUERTO, async () => {
         }
     }).iniciar();
 
-    // Tipo de cambio del mes: se lee al reiniciar (si el mes aún no lo tiene) y luego cada hora, para guardarlo el día 1
+    // Tipo de cambio del mes: se revisa al reiniciar y luego cada hora; se vuelve a leer de la API cuando tiene 24 h
     tiposCambioAutomaticos = estadoBd === "conectada" && tiposCambio.iniciar();
 
     let lineaApi, lineaCopia, lineaFuente;
@@ -2534,7 +2537,7 @@ app.listen(PUERTO, async () => {
     fila("\u{1F504}", "Sincronización", "cada 24 h y al detectar una iniciativa nueva (revisa cada 10 min), " + (sincronizacionActiva ? "habilitada" : "apagada"));
     fila("\u{1F50C}", "API de PRISMA", lineaApi);
     fila("\u{1F4B1}", "Tipos de cambio", tiposCambioAutomaticos
-        ? "automáticos: se guardan el día 1 de cada mes y al reiniciar si faltan (" + (process.env.TIPOS_CAMBIO_API_URL ? "API configurada" : "ExchangeRate-API") + ")"
+        ? "automáticos: se leen de la API cada 24 h y al reiniciar si faltan o tienen más de 24 h (" + (process.env.TIPOS_CAMBIO_API_URL ? "API configurada" : "ExchangeRate-API") + ")"
         : "solo a mano (TIPOS_CAMBIO_AUTOMATICO=false)");
     fila("\u{1F4C4}", "Informes", "http://localhost:" + PUERTO + "/api/informes (JSON o ?formato=csv)");
     fila("\u{1F4C1}", "Respaldo PRISMA", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +
