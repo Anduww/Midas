@@ -74,14 +74,17 @@
     .tablero { display: block; }
     .lateral { position: relative; height: auto; padding: .85rem 1rem; border-right: 0; border-bottom: 1px solid var(--midas-border); }
     .lateral-marca { margin: 0 0 .75rem; }
-    .lateral-nav { display: flex; overflow-x: auto; scrollbar-width: none; }
-    .lateral-enlace { flex: 0 0 auto; }
+    .lateral-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+    .lateral-enlace { min-width: 0; }
     .lateral-enlace-panel { margin-top: 0; }
     .lateral-pie { margin-top: .5rem; padding-top: 0; }
     .lateral-estado { padding: .5rem 0 0; }
     .lateral-sonda { position: absolute; top: 1rem; right: 1rem; width: 5.5rem; margin: 0; }
 }
 @media (max-width: 575.98px) {
+    .lateral-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lateral-enlace { gap: .5rem; padding: .5rem .55rem; font-size: .8rem; }
+    .lateral-enlace small { display: none; }
     .boton-barra { padding-inline: .9rem; }
     .boton-cuenta { padding: .3rem .6rem .3rem .35rem; }
     .heroe { padding: 1.1rem; }

@@ -1,4 +1,4 @@
-const API = "http://localhost:3000";
+const API = window.MIDAS_API || "http://localhost:3000";
 
 const inputNombre = document.getElementById("nombre");
 const inputEmail = document.getElementById("email");
