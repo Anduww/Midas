@@ -243,11 +243,17 @@ html[data-tema="claro"] .vista-admin .table thead th.position-sticky { backgroun
    (en pantallas anchas caben las dos completas sin bajar)
    ====================================================================== */
 .comparaciones { display: grid; gap: var(--espacio); }
-@media (min-width: 1200px) {
-    .comparaciones { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-    .comparaciones .mes-bloque { display: flex; flex-direction: column; }
-    .comparaciones .mes-tarjetas { flex: 1 1 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .comparaciones .mes-tarjeta { align-content: center; }
+/* Una debajo de la otra, cada una con sus 4 recuadros verticales en una fila.
+   Juntas ocupan justo el alto de la pantalla: se ven las dos completas sin bajar. */
+@media (min-width: 768px) and (min-height: 520px) {
+    .comparaciones { grid-template-rows: repeat(2, minmax(0, 1fr)); height: min(calc(100dvh - 1.5rem), 46rem); scroll-margin-top: .75rem; }
+    .comparaciones .mes-bloque { display: flex; flex-direction: column; min-height: 0; }
+    .comparaciones .mes-tarjetas { flex: 1 1 auto; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .comparaciones .mes-tarjeta { align-content: center; min-height: 0; padding-block: clamp(.4rem, 1.4vh, 1rem); }
+    .comparaciones .mes-tarjeta > i { font-size: clamp(1.5rem, 5.5vh, 3rem); }
+    .comparaciones .mes-valor { font-size: clamp(1.15rem, 4vh, 2rem); }
+    .comparaciones .mes-tarjeta .etiqueta { font-size: clamp(.6rem, 1.5vh, .74rem); }
+    .comparaciones :is(.mes-acumulado, .mes-nota) { font-size: clamp(.62rem, 1.5vh, .74rem); }
 }
 
 /* ======================================================================
@@ -384,6 +390,9 @@ html[data-tema="claro"] .iniciativa-ultima-ahorro { color: var(--midas-verde, #1
 .grafica-escala span { white-space: nowrap; }
 .grafica-escala span:last-child { transform: translateX(-100%); }
 /* Detalle global: notas al pie de las dos comparaciones a la misma altura */
-@media (min-width: 1200px) {
-    .comparaciones .mes-pie { margin-top: auto; padding-top: .6rem; }
+.comparaciones .mes-pie { margin-top: .4rem; }
+/* Cifras de las comparaciones siempre en una línea: se achican según el ancho del recuadro */
+@media (min-width: 768px) and (min-height: 520px) {
+    .comparaciones .mes-tarjeta { container-type: inline-size; }
+    .comparaciones .mes-valor { font-size: min(clamp(1.15rem, 4vh, 2rem), 10.5cqi); white-space: nowrap; }
 }
