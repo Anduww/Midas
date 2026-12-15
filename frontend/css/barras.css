@@ -1,0 +1,42 @@
+/* Barras de desplazamiento de MIDAS: delgadas, del celeste base de MIDAS y desvanecidas en las puntas.
+   En reposo no se ven; se encienden al desplazar y, al dejar de desplazar, se apagan poco a poco
+   (js/barras.js baja --barra-alfa de forma gradual en el elemento que se desplazó). Al poner el mouse
+   justo sobre la barra se ve completa, para poder agarrarla.
+   Este archivo va al final de cada página para ganarle a los estilos de barra de las demás hojas. */
+
+/* Color base de MIDAS (el mismo celeste de --midas-cyan) en cada tema */
+:root { --barra-rgb: 0, 217, 232; }
+html[data-tema="claro"] { --barra-rgb: 5, 151, 170; }
+
+/* Cada elemento empieza apagado; --barra-alfa lo sube js/barras.js al desplazar.
+   Se reinicia en cada elemento para que un contenedor encendido no encienda las barras de lo que tiene adentro. */
+* { --barra-alfa: 0; }
+
+@supports selector(::-webkit-scrollbar) {
+    /* Chrome, Edge y Brave ignoran ::-webkit-scrollbar si scrollbar-color o scrollbar-width tienen valor */
+    *, *::before, *::after { scrollbar-width: auto !important; scrollbar-color: auto !important; }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+
+    /* El celeste se desvanece hacia las puntas; su intensidad la marca el desplazamiento */
+    ::-webkit-scrollbar-thumb {
+        --a: var(--barra-alfa);
+        min-height: 40px;
+        border: 3px solid transparent;
+        border-radius: 999px;
+        background: linear-gradient(180deg, transparent, rgba(var(--barra-rgb), var(--a)) 22%, rgba(var(--barra-rgb), var(--a)) 78%, transparent) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:horizontal {
+        min-width: 40px;
+        background: linear-gradient(90deg, transparent, rgba(var(--barra-rgb), var(--a)) 22%, rgba(var(--barra-rgb), var(--a)) 78%, transparent) padding-box;
+    }
+    /* Sobre la barra misma: más gruesa y con el color pleno, para agarrarla fácil */
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { --a: 1; border-width: 2px; }
+}
+
+/* Firefox (no admite degradados en la barra): el mismo celeste, que también se enciende y se apaga poco a poco */
+@supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin !important; scrollbar-color: rgba(var(--barra-rgb), var(--barra-alfa)) transparent !important; }
+}
