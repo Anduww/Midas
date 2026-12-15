@@ -246,19 +246,8 @@ html[data-tema="claro"] .vista-admin .table thead th.position-sticky { backgroun
 @media (min-width: 1200px) {
     .comparaciones { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
     .comparaciones .mes-bloque { display: flex; flex-direction: column; }
-    .comparaciones .mes-encabezado { justify-content: space-between; gap: .6rem; min-height: 0; }
-    .comparaciones .mes-encabezado h2 { font-size: 1rem; letter-spacing: .04em; }
-    .comparaciones .mes-selector { position: static; }
-    .comparaciones .mes-selector .form-select { padding-block: .2rem; font-size: .8rem; }
     .comparaciones .mes-tarjetas { flex: 1 1 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    /* Recuadro horizontal: ícono a la izquierda, cifras a la derecha */
-    .comparaciones .mes-tarjeta { grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; column-gap: .75rem; row-gap: .1rem; padding: .55rem .75rem; text-align: left; }
-    .comparaciones .mes-tarjeta > i { grid-row: 1 / span 4; align-self: center; font-size: clamp(1.5rem, 1rem + 1vw, 2.2rem); }
-    .comparaciones .mes-tarjeta > :not(i) { grid-column: 2; }
-    .comparaciones .mes-tarjeta .etiqueta { font-size: .66rem; }
-    .comparaciones .mes-valor { font-size: clamp(1.05rem, .55rem + .9vw, 1.6rem); }
-    .comparaciones .mes-acumulado, .comparaciones .mes-nota { font-size: .7rem; line-height: 1.25; }
-    .comparaciones .mes-pie { margin-top: .5rem; font-size: .68rem; }
+    .comparaciones .mes-tarjeta { align-content: center; }
 }
 
 /* ======================================================================
@@ -391,15 +380,10 @@ html[data-tema="claro"] .iniciativa-ultima-ahorro { color: var(--midas-verde, #1
     .indicadores:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
     .indicadores:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
 }
-/* Comparaciones en pantallas medianas y bajas (p. ej. 1024 × 768): recuadros horizontales más bajos */
-@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 820px) {
-    .comparaciones .mes-bloque { padding-block: .6rem .7rem; }
-    .comparaciones .mes-encabezado { margin-bottom: .5rem; padding-bottom: .4rem; }
-    .comparaciones .mes-tarjeta { grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; column-gap: .6rem; row-gap: .05rem; padding: .5rem .6rem; text-align: left; }
-    .comparaciones .mes-tarjeta > i { grid-row: 1 / span 4; align-self: center; font-size: 1.6rem; }
-    .comparaciones .mes-tarjeta > :not(i) { grid-column: 2; }
-    .comparaciones .mes-tarjeta .etiqueta { font-size: .6rem; }
-    .comparaciones .mes-valor { font-size: 1.1rem; }
-    .comparaciones .mes-acumulado, .comparaciones .mes-nota { font-size: .66rem; line-height: 1.2; }
-    .comparaciones .mes-pie { margin-top: .4rem; font-size: .66rem; }
+/* Escala de las gráficas de barras: cada número en una línea (no "3 / 0 / k" en el borde) */
+.grafica-escala span { white-space: nowrap; }
+.grafica-escala span:last-child { transform: translateX(-100%); }
+/* Detalle global: notas al pie de las dos comparaciones a la misma altura */
+@media (min-width: 1200px) {
+    .comparaciones .mes-pie { margin-top: auto; padding-top: .6rem; }
 }
