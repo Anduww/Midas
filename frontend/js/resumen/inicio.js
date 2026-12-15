@@ -129,7 +129,7 @@ function actualizarNotaTasa() {
 // ---------- Moneda y tipos de cambio: todo dentro del selector de moneda ----------
 // Se elige la moneda viendo su valor frente al dólar; los administradores tienen el enlace
 // a la página "Editar tipos de cambio" (tipos-cambio.html).
-const puedeEditarTasas = usuarioInicio.rol === "admin_super" || usuarioInicio.rol === "admin";
+const puedeEditarTasas = puedeMidas("tipos_cambio.editar");
 
 const numeroTasa = valor => Number(valor).toLocaleString(locale(), { maximumFractionDigits: 2 });
 
@@ -140,8 +140,9 @@ function nombresDeMoneda(codigo, paises) {
 }
 
 function pintarMonedas() {
-    document.getElementById("btnEditarTasas").hidden = !puedeEditarTasas;
-    document.getElementById("notaSoloAdmin").hidden = puedeEditarTasas;
+    // Los tipos de cambio salen de la API: todos pueden ver de dónde salió cada valor
+    document.getElementById("btnEditarTasas").hidden = false;
+    document.getElementById("notaSoloAdmin").hidden = true;
     document.getElementById("textoMonedaBase").textContent = t("monedaBaseTitulo");
     const tipos = estado.tiposCambio;
 
@@ -200,7 +201,7 @@ document.getElementById("nombreUsuario").textContent = usuarioInicio.nombre || "
 document.getElementById("inicialesUsuario").textContent = String(usuarioInicio.nombre || "?").trim().split(/\s+/).slice(0, 2)
     .map(parte => parte.charAt(0).toLocaleUpperCase("es")).join("") || "?";
 const btnPanelAdministracion = document.getElementById("btnPanelAdministracion");
-if (usuarioInicio.rol === "usuario") {
+if (!puedeMidas("panel.ver", "usuarios.gestionar", "roles.editar", "actividad.ver")) {
     btnPanelAdministracion.hidden = true;
 } else {
     btnPanelAdministracion.addEventListener("click", () => {
@@ -242,6 +243,7 @@ function mostrarVista(subir = true) {
     if (subir) window.scrollTo({ top: 0, behavior: "instant" });
     actualizarCarruseles();
     if (vista === "resultados") requestAnimationFrame(ajustarAltoIniciativas);
+    if (vista === "ejecutivo") requestAnimationFrame(ajustarAltoComparaciones);
     // El detalle de ejecuciones se pide solo al abrir su vista
     if (vista === "ejecuciones") {
         if (ejecuciones.datos && !subir) pintarEjecuciones();
@@ -1182,7 +1184,27 @@ function ajustarAlto(vista, selector, clase) {
     panel.style.height = Math.max(300, Math.floor(window.innerHeight - arriba - 12)) + "px";
     panel.classList.add(clase);
 }
-window.addEventListener("resize", () => { ajustarAltoEjecuciones(); ajustarAltoIniciativas(); });
+// Detalle global: la comparación anual y la mensual ocupan justo el alto que queda visible debajo del ahorro total,
+// para verlas completas al abrir la página. Si queda muy poco alto, usan el alto de la pantalla (se ven al bajar).
+function ajustarAltoComparaciones() {
+    const comparaciones = document.querySelector(".comparaciones");
+    if (!comparaciones) return;
+    const vista = document.getElementById("vista-ejecutivo");
+    if (vista?.hidden || window.innerWidth < 768 || window.innerHeight < 520) {
+        comparaciones.style.removeProperty("--alto-comparaciones");
+        return;
+    }
+    const arriba = comparaciones.getBoundingClientRect().top + window.scrollY;
+    const libre = Math.floor(window.innerHeight - arriba - 12);
+    if (libre >= 340) comparaciones.style.setProperty("--alto-comparaciones", Math.min(libre, 736) + "px");
+    else comparaciones.style.removeProperty("--alto-comparaciones");
+}
+window.addEventListener("resize", () => { ajustarAltoEjecuciones(); ajustarAltoIniciativas(); ajustarAltoComparaciones(); });
+// El alto del ahorro total cambia al cargar los datos y las fuentes
+if (window.ResizeObserver) {
+    const heroe = document.querySelector(".ahorro-heroe");
+    if (heroe) new ResizeObserver(() => ajustarAltoComparaciones()).observe(heroe);
+}
 
 ["ejecMes", "ejecIniciativa", "ejecEstatus"].forEach(id => document.getElementById(id).addEventListener("change", () => {
     ejecuciones.pagina = 1;

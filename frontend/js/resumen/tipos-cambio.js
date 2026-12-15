@@ -1,9 +1,10 @@
-// Página para ver y editar los tipos de cambio (1 US$ = X en cada moneda).
-// Todos los usuarios la ven; solo admin_super y admin pueden guardar cambios.
+// Página de tipos de cambio (1 US$ = X en cada moneda). Los valores salen de la API de tipos de cambio:
+// el servidor los vuelve a leer solo cada 24 h y todos los usuarios los ven.
+// Escribirlos a mano solo aparece si el servidor lo habilita (TIPOS_CAMBIO_MANUAL=true).
 const API_TASAS = window.MIDAS_API || "http://localhost:3000";
 const tokenTasas = sessionStorage.getItem("token");
 const usuarioTasas = JSON.parse(sessionStorage.getItem("usuario") || "{}");
-const puedeEditar = usuarioTasas.rol === "admin_super" || usuarioTasas.rol === "admin";
+const puedeEditar = puedeMidas("tipos_cambio.editar");
 const idioma = Object.hasOwn(IDIOMAS_RESUMEN, localStorage.getItem("midas.idioma")) ? localStorage.getItem("midas.idioma") : "es";
 const monedaElegida = localStorage.getItem("midas.moneda") || "USD";
 let tipos = null;
@@ -61,7 +62,7 @@ function pintar() {
         const tasa = crear("td");
         if (codigo === "USD") {
             tasa.append(crear("span", "tasas-base", "1 · " + t("monedaBase")));
-        } else if (puedeEditar) {
+        } else if (puedeEditar && tipos.manual_habilitado) {
             const formulario = crear("form", "moneda-editar");
             const campo = crear("input", "form-control form-control-sm");
             campo.type = "number";
@@ -82,7 +83,7 @@ function pintar() {
             tasa.textContent = detalle ? Number(detalle.tasa).toLocaleString(locale(), { maximumFractionDigits: 6 }) + " " + codigo : "—";
         }
         fila.append(nombre, crear("td", "", paises.map(pais => nombresPais.of(pais)).join(", ")), tasa,
-            crear("td", "nota", codigo === "USD" ? "—" : textoActualizado(detalle)));
+            crear("td", "nota", codigo === "USD" && detalle?.fuente !== "api" ? "—" : textoActualizado(detalle)));
         return fila;
     }));
 }
@@ -129,7 +130,7 @@ document.documentElement.lang = idioma;
 document.title = "MIDAS · " + t("navMonedas");
 document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
 document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
-document.getElementById("btnPanelAdministracion").hidden = usuarioTasas.rol === "usuario";
-avisar(t(puedeEditar ? "ayudaMonedasEditar" : "ayudaMonedasVer"));
+document.getElementById("btnPanelAdministracion").hidden = !puedeMidas("panel.ver", "usuarios.gestionar", "roles.editar", "actividad.ver");
+avisar(t("ayudaMonedasApi"));
 pintar();
 if (tokenTasas) cargar();

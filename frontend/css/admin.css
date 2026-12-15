@@ -391,3 +391,14 @@
     .vista-admin .admin-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
     .vista-admin .admin-indicadores > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* Editor de métricas compacto: cuando no cabe en la pantalla se reducen espacios para verlo completo */
+#editorMetrica.editor-compacto .admin-encabezado { padding-block: .6rem; }
+#editorMetrica.editor-compacto .admin-cuerpo { padding-block: .75rem; }
+#editorMetrica.editor-compacto .metrica-datos { gap: 1rem; padding-bottom: .75rem; }
+#editorMetrica.editor-compacto .metrica-formula { gap: 1rem; padding-top: .75rem; }
+#editorMetrica.editor-compacto .metrica-bloque-titulo { margin-bottom: .5rem; }
+#editorMetrica.editor-compacto .metrica-campos { gap: .6rem; }
+#editorMetrica.editor-compacto .form-text { margin-top: .2rem; font-size: .74rem; line-height: 1.35; }
+#editorMetrica.editor-compacto .elementos-panel { gap: .5rem; padding: .7rem; }
+#editorMetrica.editor-compacto .metrica-acciones { padding-block: .6rem; }
