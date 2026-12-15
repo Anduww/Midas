@@ -95,7 +95,7 @@ ALTER TABLE public.metrica DROP CONSTRAINT IF EXISTS metrica_capa_check;
 ALTER TABLE public.metrica
     ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 2 AND 3);
 
--- Tipos de cambio desde el dólar, editables a mano desde el Inicio
+-- Tipo de cambio vigente desde el dólar (el último leído de la API o corregido a mano)
 CREATE TABLE IF NOT EXISTS public.tipo_cambio (
     moneda VARCHAR(3) PRIMARY KEY,
     tasa NUMERIC(18,6) NOT NULL CHECK (tasa > 0),
@@ -106,6 +106,18 @@ INSERT INTO public.tipo_cambio (moneda, tasa) VALUES
     ('USD', 1), ('ARS', 1450), ('BRL', 5.4), ('CAD', 1.4), ('CLP', 940), ('COP', 3900),
     ('CRC', 505), ('GTQ', 7.67), ('MXN', 18.5), ('PEN', 3.4), ('UYU', 40)
 ON CONFLICT (moneda) DO NOTHING;
+
+-- Tipo de cambio de cada mes: lo guarda la lectura automática del día 1 (fuente api) o un administrador (manual)
+CREATE TABLE IF NOT EXISTS public.tipo_cambio_mes (
+    mes             DATE NOT NULL,
+    moneda          VARCHAR(3) NOT NULL,
+    tasa            NUMERIC(18,6) NOT NULL CHECK (tasa > 0),
+    fuente          VARCHAR(10) NOT NULL CHECK (fuente IN ('api', 'manual')),
+    fecha_fuente    TIMESTAMPTZ,
+    guardado_en     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_por INTEGER,
+    PRIMARY KEY (mes, moneda)
+);
 INSERT INTO public.grupo_metrica_global (nombre, descripcion)
     SELECT DISTINCT ON (lower(trim(nombre))) trim(nombre), NULLIF(trim(descripcion), '')
     FROM public.metrica

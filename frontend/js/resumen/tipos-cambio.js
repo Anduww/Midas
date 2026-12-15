@@ -1,6 +1,6 @@
 // Página para ver y editar los tipos de cambio (1 US$ = X en cada moneda).
 // Todos los usuarios la ven; solo admin_super y admin pueden guardar cambios.
-const API_TASAS = "http://localhost:3000";
+const API_TASAS = window.MIDAS_API || "http://localhost:3000";
 const tokenTasas = sessionStorage.getItem("token");
 const usuarioTasas = JSON.parse(sessionStorage.getItem("usuario") || "{}");
 const puedeEditar = usuarioTasas.rol === "admin_super" || usuarioTasas.rol === "admin";
@@ -32,6 +32,9 @@ function avisar(texto, tipo) {
 
 function textoActualizado(detalle) {
     if (!detalle) return "—";
+    if (detalle.fuente === "api") {
+        return t("valorAutomatico", { fecha: new Date(detalle.guardado_en).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) });
+    }
     if (!detalle.actualizado_por) return t("valorInicial");
     return new Date(detalle.actualizado_en).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) + " · " +
         t("porUsuario", { nombre: detalle.actualizado_por });

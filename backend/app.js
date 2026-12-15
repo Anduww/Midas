@@ -11,6 +11,8 @@ const { consultarFuenteApiPrisma, fuenteNoDisponible } = require("./prismaVariab
 const { ErrorEcuacion, ErrorSinDato, construirContexto, evaluar } = require("./ecuaciones");
 const { crearProyectosPrisma, idsDeLaCopia, horasMensuales } = require("./prismaProyectos");
 const { NIVELES, capaGlobal, capaIniciativa, valoresPorIniciativa } = require("./capas");
+const { crearTiposCambio, prepararTablaTiposCambioMes, mesDe } = require("./tiposCambio");
+const { crearInformes } = require("./informes");
 
 // ---------- CONFIGURACIÓN OBLIGATORIA ----------
 // Si falta algo en el .env, el servidor avisa y no arranca
@@ -37,6 +39,11 @@ let cacheHorasAhorradasAcumuladas = null;
 
 app.use(cors());
 app.use(express.json());
+
+// El frontend también se sirve desde aquí: en el servidor basta un solo puerto (http://servidor:3000/auth/login.html)
+const CARPETA_FRONTEND = require("path").join(__dirname, "..", "frontend");
+app.get("/", (req, res) => res.redirect("/auth/login.html"));
+app.use(express.static(CARPETA_FRONTEND, { index: false }));
 
 // Registro de cada petición en consola: "GET /variables -> 200 (0.02s)"
 app.use((req, res, next) => {
@@ -365,7 +372,7 @@ async function prepararEsquema() {
     await pool.query(`ALTER TABLE public.metrica
         ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 2 AND 3)`);
 
-    // Tipos de cambio desde el dólar, editables a mano desde el Inicio
+    // Tipo de cambio vigente desde el dólar (el último leído de la API o corregido a mano)
     await pool.query(`CREATE TABLE IF NOT EXISTS public.tipo_cambio (
         moneda VARCHAR(3) PRIMARY KEY,
         tasa NUMERIC(18,6) NOT NULL CHECK (tasa > 0),
@@ -375,6 +382,8 @@ async function prepararEsquema() {
     for (const [moneda, tasa] of Object.entries(TASAS_INICIALES)) {
         await pool.query("INSERT INTO public.tipo_cambio (moneda, tasa) VALUES ($1, $2) ON CONFLICT (moneda) DO NOTHING", [moneda, tasa]);
     }
+    // Tipo de cambio de cada mes (lo guarda la lectura automática del día 1 o un administrador)
+    await prepararTablaTiposCambioMes(pool);
 
     await pool.query(`CREATE TABLE IF NOT EXISTS public.grupo_metrica_global (
         id SERIAL PRIMARY KEY,
@@ -1155,23 +1164,55 @@ async function obtenerResumenDashboard() {
 }
 
 // ---------- TIPOS DE CAMBIO (para mostrar el ahorro en la moneda de cada país) ----------
-// El ahorro se calcula en dólares. Por ahora cada tasa se escribe a mano desde el Inicio;
-// los valores iniciales son solo de referencia.
+// El ahorro se calcula en dólares. El día 1 de cada mes (y en cada reinicio, si el mes aún no las tiene)
+// MIDAS lee las tasas de una API de tipos de cambio y las guarda como el valor del mes (tipo_cambio_mes).
+// public.tipo_cambio conserva la última tasa de cada moneda; un administrador puede corregirla a mano.
+// Los valores iniciales son solo de referencia, hasta la primera lectura.
 const TASAS_INICIALES = {
     USD: 1, ARS: 1450, BRL: 5.4, CAD: 1.4, CLP: 940, COP: 3900, CRC: 505, GTQ: 7.67, MXN: 18.5, PEN: 3.4, UYU: 40
 };
 
+const tiposCambio = crearTiposCambio({
+    pool,
+    monedas: Object.keys(TASAS_INICIALES),
+    registrarLog: registrarLogSistema,
+    alGuardar: () => { cacheResumenDashboard = null; }
+});
+let tiposCambioAutomaticos = false;
+
 async function obtenerTiposCambio() {
+    const mes = mesDe(new Date());
     const r = await pool.query(
-        `SELECT t.moneda, t.tasa, t.actualizado_en, u.nombre AS actualizado_por
-         FROM public.tipo_cambio t LEFT JOIN public.usuarios u ON u.id = t.actualizado_por
-         ORDER BY t.moneda`);
+        `SELECT t.moneda, t.tasa, t.actualizado_en, u.nombre AS actualizado_por,
+                m.fuente, m.fecha_fuente, m.guardado_en, to_char(m.mes, 'YYYY-MM') AS mes_tasa
+         FROM public.tipo_cambio t
+         LEFT JOIN public.usuarios u ON u.id = t.actualizado_por
+         -- La del mes en curso o, si aún no se lee, la del último mes guardado
+         LEFT JOIN LATERAL (SELECT * FROM public.tipo_cambio_mes c
+                            WHERE c.moneda = t.moneda AND c.mes <= $1::date ORDER BY c.mes DESC LIMIT 1) m ON TRUE
+         ORDER BY t.moneda`, [mes]);
+    const fuentes = new Set(r.rows.filter(f => f.moneda !== "USD").map(f => f.fuente || "inicial"));
     return {
         base: "USD",
-        fuente: "manual",
+        mes: mes.slice(0, 7),
+        automatico: tiposCambioAutomaticos,
+        fuente: fuentes.size === 1 ? [...fuentes][0] : "mixta",
         tasas: Object.fromEntries(r.rows.map(f => [f.moneda, Number(f.tasa)])),
-        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa) }))
+        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa), fuente: f.moneda === "USD" ? "base" : f.fuente || "inicial" }))
     };
+}
+
+// Tasa de una moneda en un mes (AAAA-MM): la guardada ese mes; si no hay, la del último mes anterior que tenga;
+// si tampoco, la vigente. Así un informe de un mes pasado siempre usa el tipo de cambio de ese mes.
+async function tasaDelMes(moneda, mes) {
+    if (moneda === "USD") return { moneda, tasa: 1, mes, fuente: "base" };
+    const r = await pool.query(
+        `SELECT tasa, to_char(mes, 'YYYY-MM') AS mes, fuente FROM public.tipo_cambio_mes
+         WHERE moneda = $1 AND mes <= $2::date ORDER BY mes DESC LIMIT 1`, [moneda, mes + "-01"]);
+    if (r.rowCount) return { moneda, tasa: Number(r.rows[0].tasa), mes: r.rows[0].mes, fuente: r.rows[0].fuente };
+    const vigente = await pool.query("SELECT tasa FROM public.tipo_cambio WHERE moneda = $1", [moneda]);
+    if (!vigente.rowCount) throw Object.assign(new Error("Moneda no disponible: " + moneda), { estado: 400 });
+    return { moneda, tasa: Number(vigente.rows[0].tasa), mes: null, fuente: "vigente" };
 }
 
 app.get("/tipos-cambio", verificarToken, async (req, res) => {
@@ -1195,6 +1236,14 @@ app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) 
         await pool.query(
             `UPDATE public.tipo_cambio SET tasa = $1, actualizado_en = NOW(), actualizado_por = $2 WHERE moneda = $3`,
             [tasa, req.user.id, moneda]);
+        // También queda como el valor del mes en curso: la lectura automática ya no lo reemplaza
+        await pool.query(
+            `INSERT INTO public.tipo_cambio_mes (mes, moneda, tasa, fuente, actualizado_por)
+             VALUES ($1, $2, $3, 'manual', $4)
+             ON CONFLICT (mes, moneda) DO UPDATE
+                SET tasa = EXCLUDED.tasa, fuente = 'manual', fecha_fuente = NULL, guardado_en = NOW(), actualizado_por = EXCLUDED.actualizado_por`,
+            [mesDe(new Date()), moneda, tasa, req.user.id]);
+        cacheResumenDashboard = null;
         res.locals.mensajeLogSistema = "Tipo de cambio " + moneda + " actualizado a " + tasa;
         res.json(await obtenerTiposCambio());
     } catch (error) {
@@ -1202,6 +1251,32 @@ app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) 
         res.status(500).json({ mensaje: "No se pudo guardar el tipo de cambio" });
     }
 });
+
+// Historial: el tipo de cambio guardado en cada mes. ?anio=2026 (por defecto, el año en curso)
+app.get("/tipos-cambio/historial", verificarToken, async (req, res) => {
+    try {
+        const anio = /^\d{4}$/.test(String(req.query.anio || "")) ? Number(req.query.anio) : new Date().getFullYear();
+        res.set("Cache-Control", "private, max-age=0, must-revalidate");
+        res.json({ anio, base: "USD", meses: await historialTiposCambio(anio) });
+    } catch (error) {
+        console.error("No se pudo entregar el historial de tipos de cambio:", error);
+        res.status(500).json({ mensaje: "No se pudo cargar el historial de tipos de cambio" });
+    }
+});
+
+async function historialTiposCambio(anio) {
+    const r = await pool.query(
+        `SELECT to_char(mes, 'YYYY-MM') AS mes, moneda, tasa, fuente, fecha_fuente, guardado_en
+         FROM public.tipo_cambio_mes WHERE mes >= $1::date AND mes < $2::date ORDER BY mes, moneda`,
+        [anio + "-01-01", (anio + 1) + "-01-01"]);
+    const meses = new Map();
+    r.rows.forEach(f => {
+        if (!meses.has(f.mes)) meses.set(f.mes, { mes: f.mes, tasas: { USD: 1 }, detalle: [] });
+        meses.get(f.mes).tasas[f.moneda] = Number(f.tasa);
+        meses.get(f.mes).detalle.push({ ...f, tasa: Number(f.tasa) });
+    });
+    return [...meses.values()];
+}
 
 // ---------- CAPAS COMO API (solo lectura, mismo token que el resto) ----------
 // ?moneda=COP convierte los grupos de ahorro con el tipo de cambio guardado en MIDAS
@@ -1236,6 +1311,10 @@ app.get("/api/capas/iniciativa/:proyectoId", verificarToken, rutaCapa((metricas,
     return { ...datos, iniciativa: datos.iniciativas[0], iniciativas: undefined };
 }));
 
+// ---------- API DE INFORMES (solo lectura): totales mensuales y anuales, iniciativas, ejecuciones y tipos de cambio ----------
+const informes = crearInformes({ detalleEjecuciones, tasaDelMes, historialTiposCambio });
+app.use("/api/informes", verificarToken, informes.router);
+
 app.get("/dashboard/resumen", verificarToken, async (req, res) => {
     try {
         const resumen = await obtenerResumenDashboard();
@@ -1252,188 +1331,225 @@ app.get("/dashboard/resumen", verificarToken, async (req, res) => {
 const ESTATUS_EJECUCION = ["EXITOSA", "FALLIDA", "PARCIAL", "CANCELADA", "TIMEOUT"];
 const FILAS_POR_PAGINA_EJECUCIONES = 50;
 
+// Lee ?mes=AAAA-MM, ?iniciativa=CÓDIGO, ?estatus= y ?pagina= (los usan el Resumen y la API de informes)
+function filtrosEjecuciones(query) {
+    const mesActual = primerDiaMes(diaPrisma(new Date()), 0).slice(0, 7);
+    return {
+        mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(String(query.mes || "")) ? String(query.mes) : mesActual,
+        codigo: query.iniciativa ? String(query.iniciativa).slice(0, 40).toUpperCase() : null,
+        estatus: ESTATUS_EJECUCION.includes(String(query.estatus || "").toUpperCase()) ? String(query.estatus).toUpperCase() : null,
+        pagina: Math.max(1, Number.parseInt(query.pagina, 10) || 1)
+    };
+}
+
+// Detalle por ejecución de un mes. Con todas=true entrega todas las filas, sin paginar (para informes).
+async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina = 1, todas = false }) {
+    const mesActual = primerDiaMes(diaPrisma(new Date()), 0).slice(0, 7);
+    if (todas) pagina = 1;
+    const inicio = mes + "-01";
+    const fin = primerDiaMes(inicio, 1);
+
+    // Filtros comunes del detalle: $1 inicio, $2 fin, $3 código, $4 estatus
+    const filtro = `e.dia >= $1::date AND e.dia < $2::date
+        AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
+    const params = [inicio, fin, codigo, estatus];
+
+    const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses] = await Promise.all([
+        pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id, fecha_implementacion::text AS implementada
+                    FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
+        pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
+                           COUNT(*) FILTER (WHERE e.estatus = 'EXITOSA')::int AS exitosas,
+                           COUNT(*) FILTER (WHERE e.estatus = 'FALLIDA')::int AS fallidas,
+                           COUNT(*) FILTER (WHERE e.estatus = 'PARCIAL')::int AS parciales,
+                           COUNT(*) FILTER (WHERE e.estatus = 'CANCELADA')::int AS canceladas,
+                           COUNT(*) FILTER (WHERE e.estatus = 'TIMEOUT')::int AS timeout,
+                           SUM(e.cantidad)::float AS cantidad, SUM(e.tiempo_ejecucion)::float AS duracion_total,
+                           SUM(e.cantidad) FILTER (WHERE e.estatus = 'EXITOSA')::float AS cantidad_exitosas,
+                           MAX(e.fecha_ejecucion) AS ultima_ejecucion
+                    FROM public.prisma_ejecucion e WHERE ${filtro} GROUP BY 1`, params),
+        pool.query(`SELECT upper(codigo) AS codigo, total, exitosas, fallidas, parciales, canceladas, timeout,
+                           cantidad::float AS cantidad, duracion_total, ultima_ejecucion, dias_leidos, cerrado_en
+                    FROM public.prisma_ejecucion_cierre
+                    WHERE mes = $1::date AND ($2::text IS NULL OR upper(codigo) = $2)`, [inicio, codigo]),
+        pool.query(`SELECT upper(e.codigo) AS codigo, e.fecha_ejecucion, e.fecha_recepcion, e.tiempo_ejecucion,
+                           e.estatus, e.cantidad::float AS cantidad, e.detalle
+                    FROM public.prisma_ejecucion e WHERE ${filtro}
+                    ORDER BY e.fecha_ejecucion DESC NULLS LAST, e.id DESC
+                    LIMIT ${todas ? "ALL" : FILAS_POR_PAGINA_EJECUCIONES} OFFSET $5`, [...params, (pagina - 1) * FILAS_POR_PAGINA_EJECUCIONES]),
+        pool.query(`SELECT COUNT(*)::int AS n FROM public.prisma_ejecucion e WHERE ${filtro}`, params),
+        pool.query(`SELECT to_char(mes, 'YYYY-MM') AS mes FROM (
+                        SELECT date_trunc('month', dia) AS mes FROM public.prisma_ejecucion_lote
+                        UNION SELECT mes FROM public.prisma_ejecucion_cierre) m ORDER BY 1 DESC`),
+        pool.query(`SELECT MAX(leido_en) AS leido_en FROM public.prisma_ejecucion_lote`),
+        // Exitosas del mes sin el filtro de estatus: el valor de cada ejecución no cambia al filtrar
+        pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS exitosas FROM public.prisma_ejecucion e
+                    WHERE e.dia >= $1::date AND e.dia < $2::date AND e.estatus = 'EXITOSA'
+                      AND ($3::text IS NULL OR upper(e.codigo) = $3) GROUP BY 1`, [inicio, fin, codigo]),
+        obtenerResumenDashboard().catch(error => {
+            console.error("No se pudo calcular el ahorro de las ejecuciones:", error.message);
+            return null;
+        }),
+        // Último mes con ejecuciones de cada iniciativa: para las que no corrieron en el mes consultado
+        pool.query(`SELECT codigo, to_char(MAX(mes), 'YYYY-MM') AS mes FROM (
+                        SELECT upper(codigo) AS codigo, mes FROM public.prisma_ejecucion_cierre WHERE total > 0
+                        UNION ALL SELECT upper(codigo), date_trunc('month', dia)::date FROM public.prisma_ejecucion) m
+                    GROUP BY codigo`)
+    ]);
+
+    const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
+    const conNombre = fila => ({
+        ...fila,
+        nombre: nombres.get(fila.codigo)?.nombre || null,
+        pais: nombres.get(fila.codigo)?.pais || null,
+        proyecto_id: nombres.get(fila.codigo)?.proyecto_id || null
+    });
+    // Valor de cada ejecución exitosa, con las métricas de nivel 2 de su iniciativa:
+    //   ahorro y horas hombre = lo que la iniciativa generó en el mes, repartido entre sus exitosas del mes.
+    //     Lo generado se cuenta igual que en el Detalle global (api_meses_operacion): valor mensual x días en operación
+    //     dentro del mes (desde su implementación y, en el mes en curso, hasta el inicio de hoy) / (365,25 / 12);
+    //   minutos ahorrados = cantidad procesada x minutos ahorrados por caso.
+    const valoresIniciativa = resumen ? valoresPorIniciativa(resumen.metricas) : new Map();
+    const diasMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+    // Días completos del mes en curso (hasta el inicio de hoy, como el Detalle global)
+    const diasTranscurridos = mes === mesActual ? Number(diaPrisma(new Date()).slice(8, 10)) - 1 : diasMes;
+    const exitosasMes = new Map(exitosasDetalle.rows.map(f => [f.codigo, f.exitosas]));
+    cierres.rows.forEach(f => exitosasMes.set(f.codigo, (exitosasMes.get(f.codigo) || 0) + f.exitosas));
+    const valorEjecucion = new Map();
+    const DIAS_POR_MES = 365.25 / 12;
+    const finConteo = Math.min(Date.parse(fin), Date.parse(diaPrisma(new Date())));
+    const mesesEnOperacionDelMes = implementada => {
+        const desde = Math.max(Date.parse(inicio), implementada ? Date.parse(implementada) : -Infinity);
+        return Math.max(0, finConteo - desde) / 86400000 / DIAS_POR_MES;
+    };
+    const valorDeEjecucion = cod => {
+        if (valorEjecucion.has(cod)) return valorEjecucion.get(cod);
+        const proyectoId = nombres.get(cod)?.proyecto_id;
+        const v = (proyectoId === null || proyectoId === undefined ? null : valoresIniciativa.get(String(proyectoId))) || {};
+        const exitosas = exitosasMes.get(cod) || 0;
+        const meses = mesesEnOperacionDelMes(nombres.get(cod)?.implementada);
+        // Sin exitosas en el mes, sus ejecuciones no generaron valor: cero (no "sin dato")
+        const repartir = mensual => mensual === null || mensual === undefined ? null : exitosas ? mensual * meses / exitosas : 0;
+        valorEjecucion.set(cod, {
+            mensual: v.ahorro_mensual ?? null,
+            valor: repartir(v.ahorro_mensual),
+            horas_mensual: v.horas_mensual ?? null,
+            horas: repartir(v.horas_mensual),
+            minutos_por_caso: v.minutos_por_caso ?? null
+        });
+        return valorEjecucion.get(cod);
+    };
+
+    // Por iniciativa: lo del detalle y, si el mes ya cerró, su resultado guardado
+    const resumenPorCodigo = new Map();
+    const sumar = (fila, origen) => {
+        const previo = resumenPorCodigo.get(fila.codigo);
+        if (!previo) { resumenPorCodigo.set(fila.codigo, { ...fila, origen }); return; }
+        ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { previo[k] += fila[k]; });
+        previo.cantidad = previo.cantidad === null && fila.cantidad === null ? null : (previo.cantidad || 0) + (fila.cantidad || 0);
+        previo.cantidad_exitosas = previo.cantidad_exitosas === null && fila.cantidad_exitosas === null ? null
+            : (previo.cantidad_exitosas || 0) + (fila.cantidad_exitosas || 0);
+        previo.duracion_total = (previo.duracion_total || 0) + (fila.duracion_total || 0);
+        if (fila.ultima_ejecucion && (!previo.ultima_ejecucion || fila.ultima_ejecucion > previo.ultima_ejecucion)) {
+            previo.ultima_ejecucion = fila.ultima_ejecucion;
+        }
+        previo.origen = "ambos";
+    };
+    // El estatus filtra el detalle; el cierre se muestra completo solo sin filtro de estatus
+    // El cierre guarda la cantidad total: la de las exitosas se estima en proporción a las ejecuciones exitosas
+    if (!estatus) cierres.rows.forEach(f => sumar({
+        ...f, cantidad_exitosas: f.cantidad === null || !f.total ? null : f.cantidad * f.exitosas / f.total
+    }, "cierre"));
+    porIniciativa.rows.forEach(f => sumar(f, "detalle"));
+    const iniciativasMes = [...resumenPorCodigo.values()].map(f => {
+        const v = valorDeEjecucion(f.codigo);
+        return {
+            ...conNombre(f),
+            duracion_promedio: f.total > 0 && f.duracion_total !== null ? f.duracion_total / f.total : null,
+            ahorro_mensual: v.mensual,
+            ahorro_por_ejecucion: v.valor,
+            ahorro: v.valor === null ? null : v.valor * f.exitosas,
+            horas_mensual: v.horas_mensual,
+            horas_por_ejecucion: v.horas,
+            horas: v.horas === null ? null : v.horas * f.exitosas,
+            minutos_por_caso: v.minutos_por_caso,
+            minutos: v.minutos_por_caso === null ? null : v.minutos_por_caso * (f.cantidad_exitosas || 0)
+        };
+    }).sort((a, b) => (b.ahorro ?? -1) - (a.ahorro ?? -1) || b.total - a.total || a.codigo.localeCompare(b.codigo));
+
+    const totales = iniciativasMes.reduce((t, f) => {
+        ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { t[k] += f[k]; });
+        if (f.cantidad !== null) t.cantidad = (t.cantidad || 0) + f.cantidad;
+        t.duracion_total += f.duracion_total || 0;
+        if (f.ultima_ejecucion && (!t.ultima_ejecucion || f.ultima_ejecucion > t.ultima_ejecucion)) t.ultima_ejecucion = f.ultima_ejecucion;
+        if (f.ahorro === null) t.ahorro_sin_dato++;
+        else t.ahorro = (t.ahorro || 0) + f.ahorro;
+        if (f.horas !== null) t.horas = (t.horas || 0) + f.horas;
+        if (f.minutos !== null) t.minutos = (t.minutos || 0) + f.minutos;
+        if (f.cantidad_exitosas !== null) t.cantidad_exitosas = (t.cantidad_exitosas || 0) + f.cantidad_exitosas;
+        return t;
+    }, { total: 0, exitosas: 0, fallidas: 0, parciales: 0, canceladas: 0, timeout: 0, cantidad: null, duracion_total: 0, ultima_ejecucion: null,
+        ahorro: null, ahorro_sin_dato: 0, horas: null, minutos: null, cantidad_exitosas: null });
+    totales.duracion_promedio = totales.total > 0 ? totales.duracion_total / totales.total : null;
+
+    // Lo que cada iniciativa generó en el mes (valor mensual x meses en operación del mes), haya corrido o no:
+    // es lo que suma el Detalle global y la base de los informes mensuales y anuales
+    const ejecucionesPorCodigo = new Map(iniciativasMes.map(f => [f.codigo, f]));
+    const generadoPorIniciativa = iniciativas.rows.map(i => {
+        const v = (i.proyecto_id === null ? null : valoresIniciativa.get(String(i.proyecto_id))) || {};
+        const meses = mesesEnOperacionDelMes(i.implementada);
+        const e = ejecucionesPorCodigo.get(i.codigo);
+        const generar = mensual => mensual === null || mensual === undefined ? null : mensual * meses;
+        return {
+            codigo: i.codigo, nombre: i.nombre, pais: i.pais, proyecto_id: i.proyecto_id, implementada: i.implementada,
+            meses_en_operacion: meses,
+            ahorro_mensual: v.ahorro_mensual ?? null,
+            ahorro: generar(v.ahorro_mensual),
+            horas_mensual: v.horas_mensual ?? null,
+            horas: generar(v.horas_mensual),
+            minutos: e ? e.minutos : null,
+            ejecuciones: e ? e.total : 0,
+            exitosas: e ? e.exitosas : 0,
+            cantidad: e ? e.cantidad : null
+        };
+    });
+
+    const mesesDisponibles = [...new Set([mesActual, ...meses.rows.map(m => m.mes)])].sort().reverse();
+    return {
+        mes,
+        mes_actual: mesActual,
+        cerrado: cierres.rowCount > 0,
+        cerrado_en: cierres.rows.reduce((max, c) => !max || c.cerrado_en > max ? c.cerrado_en : max, null),
+        ultima_lectura: ultimaLectura.rows[0].leido_en,
+        meses: mesesDisponibles,
+        iniciativas: iniciativas.rows.map(i => ({ codigo: i.codigo, nombre: i.nombre })),
+        totales,
+        por_iniciativa: iniciativasMes,
+        dias_mes: diasMes,
+        dias_transcurridos: diasTranscurridos,
+        ultimo_mes_por_iniciativa: Object.fromEntries(ultimosMeses.rows.map(f => [f.codigo, f.mes])),
+        ejecuciones: filas.rows.map(fila => {
+            const v = valorDeEjecucion(fila.codigo);
+            const exitosa = fila.estatus === "EXITOSA";
+            return {
+                ...conNombre(fila),
+                ahorro: v.valor === null ? null : exitosa ? v.valor : 0,
+                horas: v.horas === null ? null : exitosa ? v.horas : 0,
+                minutos: v.minutos_por_caso === null ? null : exitosa ? v.minutos_por_caso * (fila.cantidad || 0) : 0,
+                ahorro_por_caso: v.valor === null ? null : exitosa && fila.cantidad ? v.valor / fila.cantidad : 0
+            };
+        }),
+        generado_por_iniciativa: generadoPorIniciativa,
+        pagina,
+        total_filas: cuenta.rows[0].n,
+        total_paginas: todas ? 1 : Math.max(1, Math.ceil(cuenta.rows[0].n / FILAS_POR_PAGINA_EJECUCIONES))
+    };
+}
+
 app.get("/dashboard/ejecuciones", verificarToken, async (req, res) => {
     try {
-        const mesActual = primerDiaMes(diaPrisma(new Date()), 0).slice(0, 7);
-        const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.mes || "")) ? String(req.query.mes) : mesActual;
-        const codigo = req.query.iniciativa ? String(req.query.iniciativa).slice(0, 40).toUpperCase() : null;
-        const estatus = ESTATUS_EJECUCION.includes(String(req.query.estatus || "").toUpperCase())
-            ? String(req.query.estatus).toUpperCase() : null;
-        const pagina = Math.max(1, Number.parseInt(req.query.pagina, 10) || 1);
-        const inicio = mes + "-01";
-        const fin = primerDiaMes(inicio, 1);
-
-        // Filtros comunes del detalle: $1 inicio, $2 fin, $3 código, $4 estatus
-        const filtro = `e.dia >= $1::date AND e.dia < $2::date
-            AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
-        const params = [inicio, fin, codigo, estatus];
-
-        const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses] = await Promise.all([
-            pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id, fecha_implementacion::text AS implementada
-                        FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
-            pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
-                               COUNT(*) FILTER (WHERE e.estatus = 'EXITOSA')::int AS exitosas,
-                               COUNT(*) FILTER (WHERE e.estatus = 'FALLIDA')::int AS fallidas,
-                               COUNT(*) FILTER (WHERE e.estatus = 'PARCIAL')::int AS parciales,
-                               COUNT(*) FILTER (WHERE e.estatus = 'CANCELADA')::int AS canceladas,
-                               COUNT(*) FILTER (WHERE e.estatus = 'TIMEOUT')::int AS timeout,
-                               SUM(e.cantidad)::float AS cantidad, SUM(e.tiempo_ejecucion)::float AS duracion_total,
-                               SUM(e.cantidad) FILTER (WHERE e.estatus = 'EXITOSA')::float AS cantidad_exitosas,
-                               MAX(e.fecha_ejecucion) AS ultima_ejecucion
-                        FROM public.prisma_ejecucion e WHERE ${filtro} GROUP BY 1`, params),
-            pool.query(`SELECT upper(codigo) AS codigo, total, exitosas, fallidas, parciales, canceladas, timeout,
-                               cantidad::float AS cantidad, duracion_total, ultima_ejecucion, dias_leidos, cerrado_en
-                        FROM public.prisma_ejecucion_cierre
-                        WHERE mes = $1::date AND ($2::text IS NULL OR upper(codigo) = $2)`, [inicio, codigo]),
-            pool.query(`SELECT upper(e.codigo) AS codigo, e.fecha_ejecucion, e.fecha_recepcion, e.tiempo_ejecucion,
-                               e.estatus, e.cantidad::float AS cantidad, e.detalle
-                        FROM public.prisma_ejecucion e WHERE ${filtro}
-                        ORDER BY e.fecha_ejecucion DESC NULLS LAST, e.id DESC
-                        LIMIT ${FILAS_POR_PAGINA_EJECUCIONES} OFFSET $5`, [...params, (pagina - 1) * FILAS_POR_PAGINA_EJECUCIONES]),
-            pool.query(`SELECT COUNT(*)::int AS n FROM public.prisma_ejecucion e WHERE ${filtro}`, params),
-            pool.query(`SELECT to_char(mes, 'YYYY-MM') AS mes FROM (
-                            SELECT date_trunc('month', dia) AS mes FROM public.prisma_ejecucion_lote
-                            UNION SELECT mes FROM public.prisma_ejecucion_cierre) m ORDER BY 1 DESC`),
-            pool.query(`SELECT MAX(leido_en) AS leido_en FROM public.prisma_ejecucion_lote`),
-            // Exitosas del mes sin el filtro de estatus: el valor de cada ejecución no cambia al filtrar
-            pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS exitosas FROM public.prisma_ejecucion e
-                        WHERE e.dia >= $1::date AND e.dia < $2::date AND e.estatus = 'EXITOSA'
-                          AND ($3::text IS NULL OR upper(e.codigo) = $3) GROUP BY 1`, [inicio, fin, codigo]),
-            obtenerResumenDashboard().catch(error => {
-                console.error("No se pudo calcular el ahorro de las ejecuciones:", error.message);
-                return null;
-            }),
-            // Último mes con ejecuciones de cada iniciativa: para las que no corrieron en el mes consultado
-            pool.query(`SELECT codigo, to_char(MAX(mes), 'YYYY-MM') AS mes FROM (
-                            SELECT upper(codigo) AS codigo, mes FROM public.prisma_ejecucion_cierre WHERE total > 0
-                            UNION ALL SELECT upper(codigo), date_trunc('month', dia)::date FROM public.prisma_ejecucion) m
-                        GROUP BY codigo`)
-        ]);
-
-        const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
-        const conNombre = fila => ({
-            ...fila,
-            nombre: nombres.get(fila.codigo)?.nombre || null,
-            pais: nombres.get(fila.codigo)?.pais || null,
-            proyecto_id: nombres.get(fila.codigo)?.proyecto_id || null
-        });
-        // Valor de cada ejecución exitosa, con las métricas de nivel 2 de su iniciativa:
-        //   ahorro y horas hombre = lo que la iniciativa generó en el mes, repartido entre sus exitosas del mes.
-        //     Lo generado se cuenta igual que en el Detalle global (api_meses_operacion): valor mensual x días en operación
-        //     dentro del mes (desde su implementación y, en el mes en curso, hasta el inicio de hoy) / (365,25 / 12);
-        //   minutos ahorrados = cantidad procesada x minutos ahorrados por caso.
-        const valoresIniciativa = resumen ? valoresPorIniciativa(resumen.metricas) : new Map();
-        const diasMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
-        // Días completos del mes en curso (hasta el inicio de hoy, como el Detalle global)
-        const diasTranscurridos = mes === mesActual ? Number(diaPrisma(new Date()).slice(8, 10)) - 1 : diasMes;
-        const exitosasMes = new Map(exitosasDetalle.rows.map(f => [f.codigo, f.exitosas]));
-        cierres.rows.forEach(f => exitosasMes.set(f.codigo, (exitosasMes.get(f.codigo) || 0) + f.exitosas));
-        const valorEjecucion = new Map();
-        const DIAS_POR_MES = 365.25 / 12;
-        const finConteo = Math.min(Date.parse(fin), Date.parse(diaPrisma(new Date())));
-        const mesesEnOperacionDelMes = implementada => {
-            const desde = Math.max(Date.parse(inicio), implementada ? Date.parse(implementada) : -Infinity);
-            return Math.max(0, finConteo - desde) / 86400000 / DIAS_POR_MES;
-        };
-        const valorDeEjecucion = cod => {
-            if (valorEjecucion.has(cod)) return valorEjecucion.get(cod);
-            const proyectoId = nombres.get(cod)?.proyecto_id;
-            const v = (proyectoId === null || proyectoId === undefined ? null : valoresIniciativa.get(String(proyectoId))) || {};
-            const exitosas = exitosasMes.get(cod) || 0;
-            const meses = mesesEnOperacionDelMes(nombres.get(cod)?.implementada);
-            // Sin exitosas en el mes, sus ejecuciones no generaron valor: cero (no "sin dato")
-            const repartir = mensual => mensual === null || mensual === undefined ? null : exitosas ? mensual * meses / exitosas : 0;
-            valorEjecucion.set(cod, {
-                mensual: v.ahorro_mensual ?? null,
-                valor: repartir(v.ahorro_mensual),
-                horas_mensual: v.horas_mensual ?? null,
-                horas: repartir(v.horas_mensual),
-                minutos_por_caso: v.minutos_por_caso ?? null
-            });
-            return valorEjecucion.get(cod);
-        };
-
-        // Por iniciativa: lo del detalle y, si el mes ya cerró, su resultado guardado
-        const resumenPorCodigo = new Map();
-        const sumar = (fila, origen) => {
-            const previo = resumenPorCodigo.get(fila.codigo);
-            if (!previo) { resumenPorCodigo.set(fila.codigo, { ...fila, origen }); return; }
-            ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { previo[k] += fila[k]; });
-            previo.cantidad = previo.cantidad === null && fila.cantidad === null ? null : (previo.cantidad || 0) + (fila.cantidad || 0);
-            previo.cantidad_exitosas = previo.cantidad_exitosas === null && fila.cantidad_exitosas === null ? null
-                : (previo.cantidad_exitosas || 0) + (fila.cantidad_exitosas || 0);
-            previo.duracion_total = (previo.duracion_total || 0) + (fila.duracion_total || 0);
-            if (fila.ultima_ejecucion && (!previo.ultima_ejecucion || fila.ultima_ejecucion > previo.ultima_ejecucion)) {
-                previo.ultima_ejecucion = fila.ultima_ejecucion;
-            }
-            previo.origen = "ambos";
-        };
-        // El estatus filtra el detalle; el cierre se muestra completo solo sin filtro de estatus
-        // El cierre guarda la cantidad total: la de las exitosas se estima en proporción a las ejecuciones exitosas
-        if (!estatus) cierres.rows.forEach(f => sumar({
-            ...f, cantidad_exitosas: f.cantidad === null || !f.total ? null : f.cantidad * f.exitosas / f.total
-        }, "cierre"));
-        porIniciativa.rows.forEach(f => sumar(f, "detalle"));
-        const iniciativasMes = [...resumenPorCodigo.values()].map(f => {
-            const v = valorDeEjecucion(f.codigo);
-            return {
-                ...conNombre(f),
-                duracion_promedio: f.total > 0 && f.duracion_total !== null ? f.duracion_total / f.total : null,
-                ahorro_mensual: v.mensual,
-                ahorro_por_ejecucion: v.valor,
-                ahorro: v.valor === null ? null : v.valor * f.exitosas,
-                horas_mensual: v.horas_mensual,
-                horas_por_ejecucion: v.horas,
-                horas: v.horas === null ? null : v.horas * f.exitosas,
-                minutos_por_caso: v.minutos_por_caso,
-                minutos: v.minutos_por_caso === null ? null : v.minutos_por_caso * (f.cantidad_exitosas || 0)
-            };
-        }).sort((a, b) => (b.ahorro ?? -1) - (a.ahorro ?? -1) || b.total - a.total || a.codigo.localeCompare(b.codigo));
-
-        const totales = iniciativasMes.reduce((t, f) => {
-            ["total", "exitosas", "fallidas", "parciales", "canceladas", "timeout"].forEach(k => { t[k] += f[k]; });
-            if (f.cantidad !== null) t.cantidad = (t.cantidad || 0) + f.cantidad;
-            t.duracion_total += f.duracion_total || 0;
-            if (f.ultima_ejecucion && (!t.ultima_ejecucion || f.ultima_ejecucion > t.ultima_ejecucion)) t.ultima_ejecucion = f.ultima_ejecucion;
-            if (f.ahorro === null) t.ahorro_sin_dato++;
-            else t.ahorro = (t.ahorro || 0) + f.ahorro;
-            if (f.horas !== null) t.horas = (t.horas || 0) + f.horas;
-            if (f.minutos !== null) t.minutos = (t.minutos || 0) + f.minutos;
-            if (f.cantidad_exitosas !== null) t.cantidad_exitosas = (t.cantidad_exitosas || 0) + f.cantidad_exitosas;
-            return t;
-        }, { total: 0, exitosas: 0, fallidas: 0, parciales: 0, canceladas: 0, timeout: 0, cantidad: null, duracion_total: 0, ultima_ejecucion: null,
-            ahorro: null, ahorro_sin_dato: 0, horas: null, minutos: null, cantidad_exitosas: null });
-        totales.duracion_promedio = totales.total > 0 ? totales.duracion_total / totales.total : null;
-
-        const mesesDisponibles = [...new Set([mesActual, ...meses.rows.map(m => m.mes)])].sort().reverse();
-        res.json({
-            mes,
-            mes_actual: mesActual,
-            cerrado: cierres.rowCount > 0,
-            cerrado_en: cierres.rows.reduce((max, c) => !max || c.cerrado_en > max ? c.cerrado_en : max, null),
-            ultima_lectura: ultimaLectura.rows[0].leido_en,
-            meses: mesesDisponibles,
-            iniciativas: iniciativas.rows.map(i => ({ codigo: i.codigo, nombre: i.nombre })),
-            totales,
-            por_iniciativa: iniciativasMes,
-            dias_mes: diasMes,
-            dias_transcurridos: diasTranscurridos,
-            ultimo_mes_por_iniciativa: Object.fromEntries(ultimosMeses.rows.map(f => [f.codigo, f.mes])),
-            ejecuciones: filas.rows.map(fila => {
-                const v = valorDeEjecucion(fila.codigo);
-                const exitosa = fila.estatus === "EXITOSA";
-                return {
-                    ...conNombre(fila),
-                    ahorro: v.valor === null ? null : exitosa ? v.valor : 0,
-                    horas: v.horas === null ? null : exitosa ? v.horas : 0,
-                    minutos: v.minutos_por_caso === null ? null : exitosa ? v.minutos_por_caso * (fila.cantidad || 0) : 0,
-                    ahorro_por_caso: v.valor === null ? null : exitosa && fila.cantidad ? v.valor / fila.cantidad : 0
-                };
-            }),
-            pagina,
-            total_filas: cuenta.rows[0].n,
-            total_paginas: Math.max(1, Math.ceil(cuenta.rows[0].n / FILAS_POR_PAGINA_EJECUCIONES))
-        });
+        const datos = await detalleEjecuciones(filtrosEjecuciones(req.query));
+        delete datos.generado_por_iniciativa; // el Resumen no lo usa
+        res.json(datos);
     } catch (error) {
         console.error(error);
         res.status(500).json({ mensaje: "No se pudo leer el detalle de ejecuciones" });
@@ -2337,7 +2453,7 @@ app.put("/perfil", verificarToken, async (req, res) => {
 
 // ---------- ARRANQUE (siempre al final) ----------
 
-const PUERTO = 3000;
+const PUERTO = Number(process.env.PORT) || 3000;
 const LINEA = "=".repeat(60);
 
 // Una línea en la consola cada vez que termina una lectura de PRISMA
@@ -2381,6 +2497,9 @@ app.listen(PUERTO, async () => {
         }
     }).iniciar();
 
+    // Tipo de cambio del mes: se lee al reiniciar (si el mes aún no lo tiene) y luego cada hora, para guardarlo el día 1
+    tiposCambioAutomaticos = estadoBd === "conectada" && tiposCambio.iniciar();
+
     let lineaApi, lineaCopia, lineaFuente;
     try {
         const p = await proyectosPrisma.estado();
@@ -2405,10 +2524,14 @@ app.listen(PUERTO, async () => {
     console.log(LINEA);
     console.log("\u{1F680} MIDAS · PANEL DE ADMINISTRACIÓN - EXPRESS + POSTGRESQL");
     console.log(LINEA);
-    fila("\u{1F512}", "Login", "http://127.0.0.1:5500/frontend/auth/login.html");
+    fila("\u{1F512}", "Login", "http://localhost:" + PUERTO + "/auth/login.html (o con Live Server: http://127.0.0.1:5500/frontend/auth/login.html)");
     fila("\u{1F4BE}", "Base de datos", process.env.DB_NAME + " @ " + process.env.DB_HOST + ":" + process.env.DB_PORT + " - " + estadoBd);
     fila("\u{1F504}", "Sincronización", "cada 24 h y al detectar una iniciativa nueva (revisa cada 10 min), " + (sincronizacionActiva ? "habilitada" : "apagada"));
     fila("\u{1F50C}", "API de PRISMA", lineaApi);
+    fila("\u{1F4B1}", "Tipos de cambio", tiposCambioAutomaticos
+        ? "automáticos: se guardan el día 1 de cada mes y al reiniciar si faltan (" + (process.env.TIPOS_CAMBIO_API_URL ? "API configurada" : "ExchangeRate-API") + ")"
+        : "solo a mano (TIPOS_CAMBIO_AUTOMATICO=false)");
+    fila("\u{1F4C4}", "Informes", "http://localhost:" + PUERTO + "/api/informes (JSON o ?formato=csv)");
     fila("\u{1F4C1}", "Respaldo PRISMA", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +
         (ESQUEMA_PRISMA === "prisma_demo" ? "DATOS FICTICIOS [DEMO], " : "") + lineaCopia);
     fila("\u{1F4CA}", "Datos desde", lineaFuente);
