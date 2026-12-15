@@ -1,4 +1,4 @@
-const API_GUARD = "http://localhost:3000";
+const API_GUARD = window.MIDAS_API || "http://localhost:3000";
 let validacionAccesoActual = 0;
 let redireccionAccesoEnCurso = false;
 // Al recargar o salir, el navegador cancela las consultas en curso: eso no es un error de sesión

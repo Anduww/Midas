@@ -16,6 +16,9 @@ Aplicación web para consultar resultados por proyecto y administrar variables y
 - [Roles y permisos](#roles-y-permisos)
 - [Ecuaciones de métricas](#ecuaciones-de-métricas)
 - [Rutas de la API](#rutas-de-la-api)
+- [Tipos de cambio mensuales](#tipos-de-cambio-mensuales)
+- [API de informes](#api-de-informes)
+- [Subir MIDAS a un servidor](#subir-midas-a-un-servidor)
 - [Power BI, API de PRISMA y Docker](#power-bi-api-de-prisma-y-docker)
 - [Seguridad y datos](#seguridad-y-datos)
 - [Solución de problemas](#solución-de-problemas)
@@ -30,7 +33,8 @@ Aplicación web para consultar resultados por proyecto y administrar variables y
 - Organiza las métricas en grupos: los resultados de un mismo grupo se suman.
 - Asigna cada métrica a un nivel de detalle: **detalle global** (se suma con todas las iniciativas y también se ve en su iniciativa) o **detalle por iniciativa** (solo en su iniciativa).
 - Expone los niveles de detalle como una API de solo lectura (`/api/capas`).
-- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país con tipos de cambio que un administrador actualiza a mano.
+- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país. Los tipos de cambio se leen automáticamente el día 1 de cada mes desde una API de tipos de cambio y se guardan como el valor del mes; un administrador puede corregirlos a mano.
+- Entrega una API de informes (`/api/informes`) con totales mensuales y anuales, el detalle por iniciativa, el detalle por ejecución y el historial de tipos de cambio, en JSON o CSV.
 - Muestra en el detalle global del Resumen un indicador de horas ahorradas acumuladas por mes (todos los proyectos), con selección de mes.
 - Incluye una evolución mensual por grupo hasta el mes que se elija, basada en los datos leídos de la API de PRISMA.
 - Registra acciones de administración para consulta por `admin_super`.
@@ -85,6 +89,14 @@ DB_PASSWORD=REEMPLAZA_CON_LA_CLAVE_LOCAL
 DB_PORT=5432
 JWT_SECRET=REEMPLAZA_CON_UN_SECRETO_ALEATORIO_LARGO
 JWT_EXPIRES=2h
+```
+
+Opcionales (si no se indican, valen lo que dice cada comentario):
+
+```env
+PORT=3000                     # puerto del backend y del frontend
+TIPOS_CAMBIO_AUTOMATICO=true  # false: los tipos de cambio solo se escriben a mano
+TIPOS_CAMBIO_API_URL=https://open.er-api.com/v6/latest/USD
 ```
 
 Genera un secreto JWT en una terminal de PowerShell:
@@ -197,11 +209,13 @@ Set-Location .\backend
 npm start
 ```
 
-El backend escucha en `http://localhost:3000`. Deja la terminal abierta. Al inicio muestra el estado de la base de MIDAS, la sincronización, la API de PRISMA, la copia local y cuál de las dos fuentes usa MIDAS. Si aparece `SIN CONEXIÓN`, revisa la configuración antes de usar la aplicación.
+El backend escucha en `http://localhost:3000`. Deja la terminal abierta. Al inicio muestra el estado de la base de MIDAS, la sincronización, la API de PRISMA, los tipos de cambio, la API de informes, la copia local y cuál de las dos fuentes usa MIDAS. Si aparece `SIN CONEXIÓN`, revisa la configuración antes de usar la aplicación.
 
 ### 2. Abrir el frontend
 
-En Visual Studio Code, abre `frontend/auth/login.html` con Live Server (**Open with Live Server**). Inicia sesión con la cuenta creada en el paso anterior. Para otro entorno, el frontend actualmente espera la API en `http://localhost:3000`; cambiar host o puerto requiere actualizar las referencias en los scripts del frontend.
+El backend también entrega el frontend: abre `http://localhost:3000` (redirige a `/auth/login.html`) e inicia sesión con la cuenta creada en el paso anterior.
+
+En desarrollo también sirve Live Server: abre `frontend/auth/login.html` con **Open with Live Server** (puerto 5500). `frontend/js/config.js` decide a qué backend llamar: el mismo origen cuando el backend entrega la página, o el puerto 3000 del mismo equipo con Live Server.
 
 ### 3. Cerrar
 
@@ -210,7 +224,7 @@ Cierra la pestaña del frontend y detén el backend con `Ctrl+C` en la terminal 
 ## Cómo usar la aplicación
 
 1. **Iniciar sesión:** introduce el correo y la contraseña de una cuenta activa.
-2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda; desde ese selector, un administrador entra a la página **Editar tipos de cambio** (`resumen/tipos-cambio.html`) y los cambia ahí.
+2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se guardan solos el día 1 de cada mes; desde el selector, un administrador entra a la página **Editar tipos de cambio** (`resumen/tipos-cambio.html`) para ver de dónde salió cada valor (automático o a mano) y corregirlo.
 3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos, métricas y usuarios según el rol.
 4. **Variables:** administra las variables personalizadas. Cada una muestra qué métricas activas la usan; para desactivarla, primero hay que desactivar esas métricas. Si una métrica enviada ya la usó, su valor no se edita. Las variables de PRISMA se ven al armar la ecuación.
 5. **Grupos Globales:** crea o administra los grupos que organizan las métricas. Toda métrica nueva necesita un grupo.
@@ -270,8 +284,11 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `PATCH` | `/calculos/:id/activar` o `/desactivar` | Cambiar estado (solo `admin_super`). |
 | `GET` | `/dashboard/resumen` | Obtener el resumen de resultados. |
 | `GET` | `/dashboard/evolucion-mensual?hasta=AAAA-MM&meses=N&capa=2\|3` | Evolución de cada grupo en los N meses (1 a 12) que terminan en `hasta`. |
-| `GET` | `/tipos-cambio` | Tipos de cambio desde el dólar. |
-| `PUT` | `/tipos-cambio/:moneda` | Cambiar una tasa (`admin_super`, `admin`). |
+| `GET` | `/tipos-cambio` | Tipos de cambio vigentes desde el dólar, con su origen (`api`, `manual` o `inicial`). |
+| `GET` | `/tipos-cambio/historial?anio=AAAA` | Tipo de cambio guardado en cada mes del año. |
+| `PUT` | `/tipos-cambio/:moneda` | Corregir una tasa del mes en curso (`admin_super`, `admin`). |
+| `GET` | `/dashboard/ejecuciones?mes=AAAA-MM&iniciativa=&estatus=&pagina=` | Detalle por ejecución del Resumen (50 por página). |
+| `GET` | `/api/informes` y subrutas | API de informes: ver [API de informes](#api-de-informes). |
 | `GET` | `/api/capas` | Niveles de detalle disponibles. |
 | `GET` | `/api/capas/global?moneda=COP` | Detalle global: total de cada grupo y aporte de cada iniciativa. |
 | `GET` | `/api/capas/iniciativa?moneda=COP` | Detalle por iniciativa: cada iniciativa con sus grupos (nivel 2 y 3). |
@@ -280,6 +297,53 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `GET` | `/historial` | Consultar métricas desactivadas. |
 | `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `/usuarios` y `/usuarios/:id` | Administrar cuentas (solo `admin_super`). |
 | `GET` | `/auditoria` | Consultar el registro de actividad (solo `admin_super`). |
+
+## Tipos de cambio mensuales
+
+El ahorro se calcula en dólares y se convierte a la moneda de cada país con el tipo de cambio **del mes**.
+
+- **Día 1 de cada mes:** MIDAS lee los valores de una API de tipos de cambio (por defecto [ExchangeRate-API](https://www.exchangerate-api.com/), `https://open.er-api.com/v6/latest/USD`, sin clave) y los guarda en `tipo_cambio_mes` como el valor de ese mes. Revisa cada hora, así que el cambio de mes se detecta el mismo día 1.
+- **Al reiniciar el servidor:** si el mes en curso todavía no tiene sus tasas (porque el servidor estaba apagado el día 1 o la API no respondió), las lee en ese momento. Si ya las tiene, no vuelve a llamar a la API.
+- **Si la API falla:** no se guarda nada, queda un aviso en los logs del sistema y se reintenta a la hora. Mientras tanto se usan las últimas tasas guardadas.
+- **Corrección manual:** un `admin_super` o `admin` puede corregir una tasa en **Editar tipos de cambio**. Queda como el valor del mes (`fuente = manual`) y la lectura automática ya no la reemplaza.
+- **Informes de meses pasados:** usan el tipo de cambio guardado en ese mes. Si ese mes no tiene uno, usan el del último mes anterior guardado y, si no hay ninguno, el vigente (`fuente_tasa` lo indica).
+- Para usar otra API (por ejemplo, ExchangeRate-API con clave, o el valor oficial de un banco central), define `TIPOS_CAMBIO_API_URL`. Debe responder en JSON con base USD y las tasas en `rates` o `conversion_rates`. Para escribirlas solo a mano: `TIPOS_CAMBIO_AUTOMATICO=false`.
+
+## API de informes
+
+Todo lo necesario para que otro sistema (Power BI, Excel, un reporte) arme sus informes. Es de solo lectura y usa el mismo token de sesión que el resto de MIDAS: se obtiene con `POST /login` y se envía como `Authorization: Bearer <token>`.
+
+| Ruta | Parámetros | Devuelve |
+|---|---|---|
+| `GET /api/informes` | — | Índice de informes disponibles. |
+| `GET /api/informes/mensual` | `mes=AAAA-MM`, `moneda`, `formato` | Totales del mes (ahorro, horas hombre, minutos, ejecuciones por estatus, tasa de éxito) y el detalle por iniciativa. |
+| `GET /api/informes/anual` | `anio=AAAA`, `moneda`, `formato` | Totales de cada mes del año (hasta el mes en curso) y del año completo. |
+| `GET /api/informes/iniciativas` | `mes=AAAA-MM`, `moneda`, `formato` | Cada iniciativa: ahorro mensual, ahorro generado en el mes, horas, minutos y ejecuciones. |
+| `GET /api/informes/ejecuciones` | `mes=AAAA-MM`, `iniciativa`, `estatus`, `moneda`, `formato` | Cada ejecución del mes con su ahorro, ahorro por caso, horas y minutos. |
+| `GET /api/informes/tipos-cambio` | `anio=AAAA`, `formato` | El tipo de cambio guardado en cada mes. |
+
+- **Moneda:** los montos se entregan en dólares; `?moneda=COP` los convierte con el tipo de cambio de ese mes. Las horas y los minutos no se convierten.
+- **Formato:** JSON por defecto; `?formato=csv` descarga un archivo CSV (UTF-8, separado por comas, decimales con punto) que Excel y Power BI abren directo.
+- **Ahorro:** `ahorro` es lo que cada iniciativa generó en el mes (valor mensual × días en operación del mes), igual que el Detalle global. `ahorro_ejecuciones` es la suma de sus ejecuciones exitosas; difiere solo en las iniciativas que no corrieron en el mes.
+- **Meses cerrados:** al cerrar un mes, MIDAS guarda su resultado por iniciativa y borra el detalle de cada ejecución, así que `/ejecuciones` de un mes cerrado puede venir vacío; sus totales siguen en `/mensual` y `/anual`.
+
+Ejemplo en PowerShell:
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:3000/login -ContentType "application/json" -Body '{"email":"usuario@sonda.com","password":"..."}'
+Invoke-WebRequest -Uri "http://localhost:3000/api/informes/anual?anio=2026&moneda=CLP&formato=csv" -Headers @{ Authorization = "Bearer " + $login.token } -OutFile informe-2026.csv
+```
+
+## Subir MIDAS a un servidor
+
+1. Instala Node.js 18 o superior y PostgreSQL (o usa un PostgreSQL administrado).
+2. Clona el repositorio y crea la base: `psql -U postgres -d dashboard_db -f database/schema.sql`. Al arrancar, el backend completa por su cuenta las tablas que falten (incluida `tipo_cambio_mes`).
+3. En `backend`, copia `.env_example` a `.env` y completa los valores del servidor (base, `JWT_SECRET` nuevo, URL y token LECTOR de PRISMA, `PRISMA_SYNC_HABILITADA=true`). El `.env` nunca se sube al repositorio.
+4. `npm ci --omit=dev` y `npm start` (o como servicio, por ejemplo con PM2 o un servicio de Windows).
+5. Abre `http://SERVIDOR:3000`: el mismo backend entrega el frontend y la API, así que no se necesita Live Server ni cambiar direcciones en el código.
+6. El servidor necesita salida a internet hacia la API de tipos de cambio (`open.er-api.com` o la que se configure) y hacia la API de PRISMA.
+7. Crea el primer usuario con `npm run crear-usuario`.
+8. Para exponerlo fuera de la red interna, ponlo detrás de HTTPS (proxy inverso) y revisa CORS y los controles de acceso (ver [Seguridad y datos](#seguridad-y-datos)).
 
 ## Power BI, API de PRISMA y Docker
 
@@ -380,6 +444,9 @@ DashboardPostgres/
 │   ├── prismaProyectos.js    # proyectos y fuente de datos
 │   ├── prismaVariables.js    # variables api_*
 │   ├── ecuaciones.js
+│   ├── capas.js              # niveles de detalle (global y por iniciativa)
+│   ├── tiposCambio.js        # tipo de cambio de cada mes, automático
+│   ├── informes.js           # API de informes (JSON y CSV)
 │   ├── limpiarDemo.js        # con --confirmar borra datos; revisar antes
 │   ├── crearAdmin.js
 │   ├── generarDatosDemo.js
@@ -419,7 +486,7 @@ Ejecuta estos comandos desde `backend`:
 | Comando | Descripción |
 |---|---|
 | `npm install` | Instala dependencias del backend. |
-| `npm start` | Inicia la API en el puerto 3000. |
+| `npm start` | Inicia la API y el frontend en el puerto 3000 (o en `PORT`). |
 | `npm test` | Ejecuta las pruebas automatizadas. |
 | `npm run crear-usuario` | Abre el asistente interactivo para crear un usuario activo. |
 | `npm run generar-demo` | Genera el SQL de datos sintéticos en `database/prisma_demo_seed.sql`. |

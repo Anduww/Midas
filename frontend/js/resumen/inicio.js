@@ -1,4 +1,4 @@
-﻿const API_INICIO = "http://localhost:3000";
+﻿const API_INICIO = window.MIDAS_API || "http://localhost:3000";
 const INTERVALO_ACTUALIZACION_RESUMEN = 15 * 60 * 1000;
 const tokenInicio = sessionStorage.getItem("token");
 const usuarioInicio = JSON.parse(sessionStorage.getItem("usuario") || "{}");

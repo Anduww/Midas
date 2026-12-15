@@ -1,4 +1,4 @@
-const API = "http://localhost:3000";
+const API = window.MIDAS_API || "http://localhost:3000";
 const token = sessionStorage.getItem("token");
 const usuario = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const ETIQUETA_ROL = { admin_super: "Admin Super", admin: "Admin", usuario: "Usuario" };
