@@ -1354,7 +1354,7 @@ async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina =
         AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
     const params = [inicio, fin, codigo, estatus];
 
-    const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses] = await Promise.all([
+    const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses, porDia] = await Promise.all([
         pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id, fecha_implementacion::text AS implementada
                     FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
         pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
@@ -1393,7 +1393,11 @@ async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina =
         pool.query(`SELECT codigo, to_char(MAX(mes), 'YYYY-MM') AS mes FROM (
                         SELECT upper(codigo) AS codigo, mes FROM public.prisma_ejecucion_cierre WHERE total > 0
                         UNION ALL SELECT upper(codigo), date_trunc('month', dia)::date FROM public.prisma_ejecucion) m
-                    GROUP BY codigo`)
+                    GROUP BY codigo`),
+        // Ejecuciones de cada día del mes (con los mismos filtros): actividad diaria de una iniciativa
+        pool.query(`SELECT to_char(e.dia, 'YYYY-MM-DD') AS dia, COUNT(*)::int AS total,
+                           COUNT(*) FILTER (WHERE e.estatus = 'EXITOSA')::int AS exitosas
+                    FROM public.prisma_ejecucion e WHERE ${filtro} GROUP BY 1 ORDER BY 1`, params)
     ]);
 
     const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
@@ -1527,6 +1531,7 @@ async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina =
         dias_mes: diasMes,
         dias_transcurridos: diasTranscurridos,
         ultimo_mes_por_iniciativa: Object.fromEntries(ultimosMeses.rows.map(f => [f.codigo, f.mes])),
+        por_dia: porDia.rows,
         ejecuciones: filas.rows.map(fila => {
             const v = valorDeEjecucion(fila.codigo);
             const exitosa = fila.estatus === "EXITOSA";

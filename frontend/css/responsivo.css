@@ -237,3 +237,169 @@ html[data-tema="claro"] .vista-admin .table thead th.position-sticky { backgroun
 @media (max-width: 575.98px) {
     .iniciativas-orden { flex: 1 1 8rem; }
 }
+
+/* ======================================================================
+   Detalle global: comparación anual y mensual lado a lado
+   (en pantallas anchas caben las dos completas sin bajar)
+   ====================================================================== */
+.comparaciones { display: grid; gap: var(--espacio); }
+@media (min-width: 1200px) {
+    .comparaciones { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+    .comparaciones .mes-bloque { display: flex; flex-direction: column; }
+    .comparaciones .mes-encabezado { justify-content: space-between; gap: .6rem; min-height: 0; }
+    .comparaciones .mes-encabezado h2 { font-size: 1rem; letter-spacing: .04em; }
+    .comparaciones .mes-selector { position: static; }
+    .comparaciones .mes-selector .form-select { padding-block: .2rem; font-size: .8rem; }
+    .comparaciones .mes-tarjetas { flex: 1 1 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Recuadro horizontal: ícono a la izquierda, cifras a la derecha */
+    .comparaciones .mes-tarjeta { grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; column-gap: .75rem; row-gap: .1rem; padding: .55rem .75rem; text-align: left; }
+    .comparaciones .mes-tarjeta > i { grid-row: 1 / span 4; align-self: center; font-size: clamp(1.5rem, 1rem + 1vw, 2.2rem); }
+    .comparaciones .mes-tarjeta > :not(i) { grid-column: 2; }
+    .comparaciones .mes-tarjeta .etiqueta { font-size: .66rem; }
+    .comparaciones .mes-valor { font-size: clamp(1.05rem, .55rem + .9vw, 1.6rem); }
+    .comparaciones .mes-acumulado, .comparaciones .mes-nota { font-size: .7rem; line-height: 1.25; }
+    .comparaciones .mes-pie { margin-top: .5rem; font-size: .68rem; }
+}
+
+/* ======================================================================
+   Detalle por ejecución: la tabla se ve completa en la pantalla
+   ====================================================================== */
+/* El panel toma el alto libre (lo calcula inicio.js) y la tabla se desplaza por dentro */
+.ejec-panel-ajustado { display: flex; flex-direction: column; min-height: 0; }
+.ejec-panel-ajustado .ejec-marco { flex: 1 1 auto; min-height: 0; max-height: none; }
+.ejec-panel-ajustado .ejec-paginacion { flex: 0 0 auto; }
+/* En pantallas anchas los 8 indicadores van en una sola fila, más compactos */
+@media (min-width: 1200px) {
+    .ejec-indicadores { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .5rem; }
+    .ejec-indicador { gap: .45rem; padding: .5rem .6rem; }
+    .ejec-indicador > i { font-size: 1.05rem; }
+    .ejec-indicador strong { font-size: clamp(.85rem, .45rem + .55vw, 1.1rem); }
+    .ejec-indicador span { font-size: .66rem; }
+}
+
+/* ======================================================================
+   Detalle por iniciativa: resultado del mes, actividad diaria y últimas ejecuciones
+   (ocupan el alto que queda en el panel, sin espacios en blanco)
+   ====================================================================== */
+.iniciativa-actividad { display: grid; gap: var(--espacio); min-width: 0; }
+.iniciativa-actividad h3 { margin: 0; color: var(--midas-muted); font-size: .74rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.iniciativa-dias, .iniciativa-ultimas { display: flex; flex-direction: column; gap: .55rem; min-width: 0; min-height: 0; padding: .8rem .9rem; border: 1px solid var(--midas-border); border-radius: .7rem; background: rgba(4, 14, 26, .45); }
+.iniciativa-resultado { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .8rem; }
+.iniciativa-resultado-dato { display: grid; min-width: 0; }
+.iniciativa-resultado-dato span { overflow: hidden; color: var(--midas-muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.iniciativa-resultado-dato strong { color: #f5fbff; font-size: .95rem; font-variant-numeric: tabular-nums; }
+/* Gráfica de barras por día */
+.iniciativa-grafica { display: flex; flex: 1 1 auto; align-items: stretch; gap: 2px; min-height: 7.5rem; }
+.iniciativa-grafica > .vacio { align-self: center; margin: auto; }
+.iniciativa-dia { display: flex; flex: 1 1 0; flex-direction: column; justify-content: flex-end; gap: .2rem; min-width: 0; }
+.iniciativa-dia-barra { position: relative; flex: 1 1 auto; border-radius: 3px 3px 0 0; background: rgba(87, 136, 160, .08); }
+.iniciativa-dia-barra::after { content: ""; position: absolute; inset: auto 0 0; height: var(--alto, 0%); border-radius: 3px 3px 0 0;
+    background: linear-gradient(to top, #20c9a6 0 var(--exito, 0%), #ff7b7b var(--exito, 0%) 100%); }
+.iniciativa-dia.futuro .iniciativa-dia-barra { background: transparent; border: 1px dashed rgba(87, 136, 160, .18); border-bottom: 0; }
+.iniciativa-dia.hoy .iniciativa-dia-numero { color: var(--midas-cyan); font-weight: 700; }
+.iniciativa-dia:hover .iniciativa-dia-barra { background: rgba(0, 217, 232, .12); }
+.iniciativa-dia-numero { height: .9rem; color: var(--midas-muted); font-size: .62rem; line-height: .9rem; text-align: center; font-variant-numeric: tabular-nums; }
+.iniciativa-leyenda { display: flex; flex-wrap: wrap; gap: .3rem 1rem; color: var(--midas-muted); font-size: .68rem; }
+.iniciativa-leyenda span::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .35rem; border-radius: 2px; vertical-align: -.05rem; }
+.leyenda-exitosas::before { background: #20c9a6; }
+.leyenda-otras::before { background: #ff7b7b; }
+/* Últimas ejecuciones */
+.iniciativa-ultimas-cabeza { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.iniciativa-ultimas-cabeza a { color: #48e1ef; font-size: .74rem; text-decoration: none; }
+.iniciativa-ultimas-cabeza a:hover { text-decoration: underline; }
+.iniciativa-ultimas-lista { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.iniciativa-ultima { display: grid; grid-template-columns: minmax(0, 1fr) auto 2.2rem minmax(4.5rem, auto); align-items: center; gap: .5rem; padding: .38rem .1rem; border-bottom: 1px solid rgba(87, 136, 160, .16); font-size: .78rem; }
+.iniciativa-ultima:last-child { border-bottom: 0; }
+.iniciativa-ultima-fecha { overflow: hidden; color: #c6d9e5; text-overflow: ellipsis; white-space: nowrap; }
+.iniciativa-ultima-cantidad { color: var(--midas-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.iniciativa-ultima-ahorro { color: #4fdc8a; text-align: right; font-variant-numeric: tabular-nums; }
+.iniciativa-ultimas-lista .vacio { padding: .5rem 0; }
+
+/* Panel ancho: resultado en una fila, gráfica y últimas ejecuciones lado a lado */
+@container (min-width: 40rem) {
+    .iniciativa-resultado { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .iniciativa-actividad { grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr); }
+}
+/* Tablet y computador: el bloque toma el alto libre del panel y la lista se desplaza por dentro */
+@media (min-width: 768px) {
+    #vista-resultados .iniciativa-detalle { display: flex; flex-direction: column; }
+    #vista-resultados .iniciativa-actividad { flex: 1 1 auto; min-height: 15rem; }
+    #vista-resultados .iniciativa-ultimas { max-height: 100%; }
+}
+@container (min-width: 40rem) {
+    .iniciativa-ultimas { position: relative; }
+    .iniciativa-ultimas-lista { position: absolute; inset: 2.4rem .9rem .8rem; }
+}
+/* Tema claro */
+html[data-tema="claro"] :is(.iniciativa-dias, .iniciativa-ultimas) { background: #ffffff; }
+html[data-tema="claro"] .iniciativa-resultado-dato strong { color: #0b2236; }
+html[data-tema="claro"] .iniciativa-ultima-fecha { color: #24405a; }
+html[data-tema="claro"] .iniciativa-ultima-ahorro { color: var(--midas-verde, #12844a); }
+
+/* Detalle por iniciativa ajustado a la pantalla: lista y detalle se desplazan por dentro */
+.iniciativas-cuerpo-ajustado { min-height: 0; }
+.iniciativas-cuerpo-ajustado > .iniciativas-lista,
+.iniciativas-cuerpo-ajustado > .iniciativa-detalle { min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.iniciativas-cuerpo-ajustado > .iniciativa-detalle > * { flex-shrink: 0; }
+#vista-resultados .iniciativas-cuerpo-ajustado .iniciativa-actividad { flex-shrink: 1; }
+/* Otras métricas en recuadros pequeños, uno al lado del otro */
+@container (min-width: 40rem) {
+    .iniciativa-resto .resumen-resultados-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; }
+    .iniciativa-resto .resumen-resultado-fila { grid-template-columns: minmax(0, 1fr); gap: .1rem; padding: .5rem .7rem; border: 1px solid var(--midas-border); border-radius: .6rem; }
+    .iniciativa-resto .resumen-resultado-fila:first-child { border-top: 1px solid var(--midas-border); }
+    .iniciativa-resto .resumen-resultado-nombre { color: var(--midas-muted); font-size: .72rem; }
+    .iniciativa-resto .resumen-resultado-fila strong { text-align: left !important; font-size: 1rem; }
+}
+/* Pantallas bajas (laptop): todo más compacto para que quepa sin bajar */
+@media (min-width: 768px) and (max-height: 820px) {
+    #vista-resultados .iniciativa-detalle { gap: .6rem; padding: .8rem 1rem; }
+    #vista-resultados .iniciativa-cabecera h2 { font-size: 1.05rem; }
+    #vista-resultados .iniciativa-cifras { gap: .5rem; }
+    #vista-resultados .iniciativa-cifras .proyecto-destacado { padding: .5rem .8rem; }
+    #vista-resultados .iniciativa-cifras .proyecto-destacado strong { font-size: 1.3rem; }
+    #vista-resultados .iniciativa-cifras .proyecto-rapido { padding: .45rem .6rem; }
+    #vista-resultados .iniciativa-mes { gap: .3rem; }
+    #vista-resultados .iniciativa-actividad { min-height: 13rem; }
+    #vista-resultados :is(.iniciativa-dias, .iniciativa-ultimas) { gap: .4rem; padding: .6rem .75rem; }
+    #vista-resultados .iniciativa-grafica { min-height: 5rem; }
+    #vista-resultados .iniciativa-resto .resumen-resultado-fila { padding: .35rem .6rem; }
+}
+/* Destacado y datos del mes en una sola fila cuando el panel es ancho y la pantalla baja */
+@media (min-width: 768px) and (max-height: 820px) {
+    @container (min-width: 40rem) {
+        .iniciativa-cifras { grid-template-columns: minmax(10rem, .8fr) minmax(0, 3fr); align-items: end; }
+        .iniciativa-cifras .proyecto-destacado { align-self: stretch; }
+        .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .iniciativa-mes .proyecto-rapidos > * { grid-column: auto !important; }
+    }
+}
+.iniciativa-resultado-dato strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Panel angosto (tablet vertical, celular): los bloques van uno debajo del otro con su alto natural */
+@container (max-width: 39.99rem) {
+    #vista-resultados .iniciativa-actividad { flex: 0 0 auto !important; min-height: 0 !important; }
+    .iniciativa-grafica { min-height: 7rem; }
+    .iniciativa-ultimas-lista { max-height: 22rem; }
+}
+/* Números de los días en una línea, centrados aunque la columna sea angosta */
+.iniciativa-dia-numero { display: flex; justify-content: center; overflow: visible; white-space: nowrap; }
+@container (max-width: 30rem) {
+    .iniciativa-dia-numero { font-size: .56rem; }
+}
+/* Totales acumulados (5 recuadros) en tablet: 3 arriba y 2 abajo, sin hueco */
+@media (min-width: 576px) and (max-width: 1199.98px) {
+    .indicadores:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .indicadores:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+    .indicadores:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
+}
+/* Comparaciones en pantallas medianas y bajas (p. ej. 1024 × 768): recuadros horizontales más bajos */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 820px) {
+    .comparaciones .mes-bloque { padding-block: .6rem .7rem; }
+    .comparaciones .mes-encabezado { margin-bottom: .5rem; padding-bottom: .4rem; }
+    .comparaciones .mes-tarjeta { grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; column-gap: .6rem; row-gap: .05rem; padding: .5rem .6rem; text-align: left; }
+    .comparaciones .mes-tarjeta > i { grid-row: 1 / span 4; align-self: center; font-size: 1.6rem; }
+    .comparaciones .mes-tarjeta > :not(i) { grid-column: 2; }
+    .comparaciones .mes-tarjeta .etiqueta { font-size: .6rem; }
+    .comparaciones .mes-valor { font-size: 1.1rem; }
+    .comparaciones .mes-acumulado, .comparaciones .mes-nota { font-size: .66rem; line-height: 1.2; }
+    .comparaciones .mes-pie { margin-top: .4rem; font-size: .66rem; }
+}

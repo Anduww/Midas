@@ -241,10 +241,12 @@ function mostrarVista(subir = true) {
     document.getElementById("subtituloVista").textContent = t(vistas[vista][1]);
     if (subir) window.scrollTo({ top: 0, behavior: "instant" });
     actualizarCarruseles();
+    if (vista === "resultados") requestAnimationFrame(ajustarAltoIniciativas);
     // El detalle de ejecuciones se pide solo al abrir su vista
     if (vista === "ejecuciones") {
         if (ejecuciones.datos && !subir) pintarEjecuciones();
         else cargarEjecuciones();
+        requestAnimationFrame(ajustarAltoEjecuciones);
     }
 }
 
@@ -585,7 +587,7 @@ function resumenIniciativa(proyecto) {
     ] : [];
     return {
         clave: datos.codigo || datos.nombre,
-        datos, principal, rapidos, sinEjecuciones, ultimoMes,
+        datos, principal, rapidos, sinEjecuciones, ultimoMes, mes,
         resto: resultados.filter(r => r !== principal),
         ahorro: principal && principal.valor !== null ? principal.valor : null
     };
@@ -601,6 +603,116 @@ function textoPeriodoMes() {
     const hoy = (e.dias_transcurridos || 0) + 1;
     if (hoy <= 1) return t("periodoPrimerDia", { inicio: fecha(1) });
     return t("periodoMesCurso", { inicio: fecha(1), fin: fecha(hoy - 1), hoy: hoy, dias: e.dias_mes });
+}
+
+// Detalle del mes de una iniciativa (actividad por día y últimas ejecuciones): se pide una vez por lectura de PRISMA
+const detallesIniciativaMes = new Map();
+function detalleIniciativaMes(codigo) {
+    const e = estado.ejecucionesMes;
+    const clave = [codigo, e.mes, e.ultima_lectura].join("|");
+    if (!detallesIniciativaMes.has(clave)) {
+        const params = new URLSearchParams({ iniciativa: codigo, mes: e.mes });
+        detallesIniciativaMes.set(clave, fetch(API_INICIO + "/dashboard/ejecuciones?" + params, { headers: { Authorization: "Bearer " + tokenInicio } })
+            .then(r => {
+                if (r.status === 401) { cerrarSesionVencida(); throw new Error("401"); }
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                return r.json();
+            })
+            .catch(error => { detallesIniciativaMes.delete(clave); throw error; }));
+    }
+    return detallesIniciativaMes.get(clave);
+}
+
+// Resultado del mes, actividad diaria y últimas ejecuciones de la iniciativa elegida
+function bloqueActividadIniciativa(item, iniciativas) {
+    const e = estado.ejecucionesMes;
+    const codigo = item.datos.codigo ? item.datos.codigo.toUpperCase() : null;
+    if (!e || !codigo) return null;
+    const mes = item.mes;
+    const bloque = crear("div", "iniciativa-actividad");
+
+    // Resultado del mes: tasa de éxito, parte del ahorro del mes, puesto y última ejecución
+    const filas = e.por_iniciativa || [];
+    const totalAhorro = filas.reduce((suma, f) => suma + (f.ahorro || 0), 0);
+    const ordenadas = filas.filter(f => f.ahorro !== null).sort((a, b) => b.ahorro - a.ahorro);
+    const puesto = mes ? ordenadas.findIndex(f => f.codigo === codigo) + 1 : 0;
+    const datos = [
+        [t("tasaExitoMes"), mes && mes.total ? formatoNumero(mes.exitosas / mes.total * 100, 0) + " %" : "—"],
+        [t("participacionMes"), mes && mes.ahorro !== null && totalAhorro > 0 ? formatoNumero(mes.ahorro / totalAhorro * 100, 1) + " %" : "—"],
+        [t("puestoMes"), puesto ? t("puestoValor", { n: puesto, total: ordenadas.length }) : "—"],
+        [t("ultimaEjecucion"), mes?.ultima_ejecucion ? new Date(mes.ultima_ejecucion).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "—"]
+    ];
+    const resultado = crear("div", "iniciativa-resultado");
+    datos.forEach(([etiqueta, valor]) => {
+        const dato = crear("div", "iniciativa-resultado-dato");
+        dato.append(crear("span", "", etiqueta), crear("strong", "", valor));
+        resultado.append(dato);
+    });
+
+    // Actividad diaria: una barra por día (exitosas abajo, fallidas u otras arriba)
+    const dias = crear("section", "iniciativa-dias");
+    const grafica = crear("div", "iniciativa-grafica");
+    const leyenda = crear("div", "iniciativa-leyenda");
+    leyenda.append(crear("span", "leyenda-exitosas", t("leyendaExitosas")), crear("span", "leyenda-otras", t("leyendaOtras")));
+    dias.append(crear("h3", "", t("actividadDiaria") + " · " + nombreMes(e.mes)), resultado, grafica, leyenda);
+
+    // Últimas ejecuciones
+    const ultimas = crear("section", "iniciativa-ultimas");
+    const cabeza = crear("div", "iniciativa-ultimas-cabeza");
+    const verTodas = crear("a", "", t("verTodasEjecuciones"));
+    verTodas.href = "#ejecuciones";
+    verTodas.addEventListener("click", () => { ejecuciones.iniciativaPendiente = codigo; ejecuciones.pagina = 1; });
+    cabeza.append(crear("h3", "", t("ultimasEjecuciones")), verTodas);
+    const lista = crear("ol", "iniciativa-ultimas-lista");
+    lista.append(crear("li", "vacio", t("estadoCargando")));
+    ultimas.append(cabeza, lista);
+    bloque.append(dias, ultimas);
+
+    const pintarGrafica = porDia => {
+        const { anio, mes: numeroMes } = mesDeClave(e.mes);
+        const hoy = e.mes === e.mes_actual ? (e.dias_transcurridos || 0) + 1 : e.dias_mes;
+        const valores = new Map((porDia || []).map(d => [Number(d.dia.slice(8, 10)), d]));
+        const maximo = Math.max(1, ...[...valores.values()].map(d => d.total));
+        const columnas = [];
+        for (let dia = 1; dia <= e.dias_mes; dia++) {
+            const d = valores.get(dia) || { total: 0, exitosas: 0 };
+            const columna = crear("div", "iniciativa-dia" + (dia > hoy ? " futuro" : "") + (dia === hoy && e.mes === e.mes_actual ? " hoy" : ""));
+            const barra = crear("div", "iniciativa-dia-barra");
+            barra.style.setProperty("--alto", (d.total / maximo * 100).toFixed(1) + "%");
+            barra.style.setProperty("--exito", (d.total ? d.exitosas / d.total * 100 : 0).toFixed(1) + "%");
+            const fecha = new Date(anio, numeroMes - 1, dia).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+            columna.title = t("diaActividad", { dia: fecha, total: formatoNumero(d.total, 0), exitosas: formatoNumero(d.exitosas, 0) });
+            columna.append(barra, crear("span", "iniciativa-dia-numero", dia === 1 || dia % (e.dias_mes > 20 && window.innerWidth < 576 ? 10 : 5) === 0 ? String(dia) : ""));
+            columnas.push(columna);
+        }
+        grafica.replaceChildren(...columnas);
+        grafica.setAttribute("role", "img");
+        grafica.setAttribute("aria-label", t("actividadDiaria"));
+    };
+
+    if (item.sinEjecuciones || !mes) {
+        pintarGrafica([]);
+        lista.replaceChildren(crear("li", "vacio", t("sinEjecucionesAun")));
+        return bloque;
+    }
+    detalleIniciativaMes(codigo).then(datosMes => {
+        if (!bloque.isConnected) return;
+        if (datosMes.por_dia?.length) pintarGrafica(datosMes.por_dia);
+        else grafica.replaceChildren(crear("p", "vacio", t("sinDetalleDias")));
+        const filasUltimas = (datosMes.ejecuciones || []).slice(0, 12);
+        if (!filasUltimas.length) { lista.replaceChildren(crear("li", "vacio", t("sinDetalleDias"))); return; }
+        lista.replaceChildren(...filasUltimas.map(f => {
+            const fila = crear("li", "iniciativa-ultima");
+            fila.append(crear("span", "iniciativa-ultima-fecha", formatoFechaHora(f.fecha_ejecucion)), chipEstatus(f.estatus),
+                crear("span", "iniciativa-ultima-cantidad", formatoNumero(f.cantidad || 0, 0)),
+                crear("strong", "iniciativa-ultima-ahorro", f.ahorro === null ? "—" : formatoAhorroEjecucion(f.ahorro)));
+            return fila;
+        }));
+    }).catch(error => {
+        console.warn("No se pudo cargar la actividad de la iniciativa:", error);
+        if (bloque.isConnected) lista.replaceChildren(crear("li", "vacio", t("noDisponible")));
+    });
+    return bloque;
 }
 
 function bloquePeriodoMes() {
@@ -673,6 +785,7 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
     const detalle = crear("section", "panel iniciativa-detalle");
     detalle.setAttribute("aria-live", "polite");
     cuerpo.append(lista, detalle);
+    requestAnimationFrame(ajustarAltoIniciativas);
 
     const pintarDetalle = item => {
         if (!item) {
@@ -738,6 +851,8 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
             bloque.append(listaResto);
             partes.push(bloque);
         }
+        const actividad = bloqueActividadIniciativa(item, iniciativas);
+        if (actividad) partes.push(actividad);
         detalle.replaceChildren(...partes);
     };
 
@@ -1043,7 +1158,31 @@ function pintarEjecuciones() {
         return fila;
     }));
     etiquetarCeldas(porIniciativa);
+    ajustarAltoEjecuciones();
 }
+
+// El panel de ejecuciones ocupa el alto que queda en la pantalla: se ve completo sin bajar
+// y la tabla se desplaza por dentro. En celulares y pantallas muy bajas sigue el flujo normal.
+function ajustarAltoEjecuciones() {
+    ajustarAlto(document.getElementById("vista-ejecuciones"), ".ejec-panel", "ejec-panel-ajustado");
+}
+// Lo mismo en el Detalle por iniciativa: la lista y el detalle se desplazan por dentro
+function ajustarAltoIniciativas() {
+    ajustarAlto(document.getElementById("vista-resultados"), ".iniciativas-cuerpo", "iniciativas-cuerpo-ajustado");
+}
+function ajustarAlto(vista, selector, clase) {
+    const panel = vista?.querySelector(selector);
+    if (!panel) return;
+    if (vista.hidden || window.innerWidth < 768 || window.innerHeight < 480) {
+        panel.style.height = "";
+        panel.classList.remove(clase);
+        return;
+    }
+    const arriba = panel.getBoundingClientRect().top + window.scrollY;
+    panel.style.height = Math.max(300, Math.floor(window.innerHeight - arriba - 12)) + "px";
+    panel.classList.add(clase);
+}
+window.addEventListener("resize", () => { ajustarAltoEjecuciones(); ajustarAltoIniciativas(); });
 
 ["ejecMes", "ejecIniciativa", "ejecEstatus"].forEach(id => document.getElementById(id).addEventListener("change", () => {
     ejecuciones.pagina = 1;
