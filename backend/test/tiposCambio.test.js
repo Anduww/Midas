@@ -13,7 +13,9 @@ function basePrueba(filasIniciales = []) {
             return { rows: filas.filter(f => f.mes === params[0]).map(f => ({ moneda: f.moneda })) };
         }
         if (/INSERT INTO public.tipo_cambio_mes/.test(sql)) {
-            if (filas.some(f => f.mes === params[0] && f.moneda === params[1])) return { rowCount: 0 };
+            const previa = filas.find(f => f.mes === params[0] && f.moneda === params[1]);
+            if (previa && /DO UPDATE/.test(sql)) { Object.assign(previa, { tasa: params[2], fuente: "api" }); return { rowCount: 1 }; }
+            if (previa) return { rowCount: 0 };
             filas.push({ mes: params[0], moneda: params[1], tasa: params[2], fuente: "api" });
             return { rowCount: 1 };
         }
@@ -91,4 +93,17 @@ test("si la API falla, no guarda nada y lo deja en el log para reintentar", asyn
 test("se puede apagar con TIPOS_CAMBIO_AUTOMATICO=false", () => {
     const servicio = crearTiposCambio({ pool: basePrueba(), monedas: MONEDAS });
     assert.strictEqual(servicio.iniciar({ TIPOS_CAMBIO_AUTOMATICO: "false" }), false);
+});
+
+test("actualizar desde la API reemplaza todas las tasas del mes, también las manuales", async () => {
+    const pool = basePrueba([
+        { mes: "2027-01-01", moneda: "COP", tasa: 4100, fuente: "manual" },
+        { mes: "2027-01-01", moneda: "CLP", tasa: 900, fuente: "api" }
+    ]);
+    const servicio = crearTiposCambio({ pool, monedas: MONEDAS, fetch: respuestaApi({ COP: 3494.2, CLP: 1023.1 }),
+        ahora: () => new Date("2027-01-15T15:00:00Z") });
+    const resultado = await servicio.actualizarAhora({});
+    assert.strictEqual(resultado.guardadas, 2);
+    assert.deepStrictEqual(pool.filas.map(f => [f.moneda, f.tasa, f.fuente]), [["COP", 3494.2, "api"], ["CLP", 1023.1, "api"]]);
+    assert.deepStrictEqual(pool.vigentes, { COP: 3494.2, CLP: 1023.1 });
 });

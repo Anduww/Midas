@@ -1179,6 +1179,8 @@ const tiposCambio = crearTiposCambio({
     alGuardar: () => { cacheResumenDashboard = null; }
 });
 let tiposCambioAutomaticos = false;
+// Prueba: los tipos de cambio salen solo de la API; escribirlos a mano queda apagado salvo TIPOS_CAMBIO_MANUAL=true
+const tiposCambioManuales = () => process.env.TIPOS_CAMBIO_MANUAL === "true";
 
 async function obtenerTiposCambio() {
     const mes = mesDe(new Date());
@@ -1196,6 +1198,7 @@ async function obtenerTiposCambio() {
         base: "USD",
         mes: mes.slice(0, 7),
         automatico: tiposCambioAutomaticos,
+        manual_habilitado: tiposCambioManuales(),
         fuente: fuentes.size === 1 ? [...fuentes][0] : "mixta",
         tasas: Object.fromEntries(r.rows.map(f => [f.moneda, Number(f.tasa)])),
         detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa), fuente: f.moneda === "USD" ? "base" : f.fuente || "inicial" }))
@@ -1228,6 +1231,9 @@ app.get("/tipos-cambio", verificarToken, async (req, res) => {
 // Cambiar una tasa: admin_super y admin. El dólar siempre vale 1
 app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) => {
     try {
+        if (!tiposCambioManuales()) {
+            return res.status(403).json({ mensaje: "Los tipos de cambio se obtienen automáticamente desde la API de tipos de cambio" });
+        }
         const moneda = String(req.params.moneda || "").toUpperCase();
         if (!Object.hasOwn(TASAS_INICIALES, moneda)) return res.status(404).json({ mensaje: "Moneda no encontrada" });
         if (moneda === "USD") return res.status(400).json({ mensaje: "El dólar es la moneda base: siempre vale 1" });
@@ -1249,6 +1255,21 @@ app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) 
     } catch (error) {
         console.error("No se pudo guardar el tipo de cambio:", error);
         res.status(500).json({ mensaje: "No se pudo guardar el tipo de cambio" });
+    }
+});
+
+// Volver a leer ahora mismo todas las tasas del mes desde la API (admin_super y admin)
+app.post("/tipos-cambio/actualizar", verificarToken, puedeAgregar, async (req, res) => {
+    try {
+        const resultado = await tiposCambio.actualizarAhora();
+        if (resultado.estado === "error") {
+            return res.status(502).json({ mensaje: "La API de tipos de cambio no respondió: " + resultado.error });
+        }
+        res.locals.mensajeLogSistema = "Tipos de cambio actualizados desde la API (" + resultado.guardadas + " monedas)";
+        res.json({ ...(await obtenerTiposCambio()), resultado });
+    } catch (error) {
+        console.error("No se pudieron actualizar los tipos de cambio:", error);
+        res.status(500).json({ mensaje: "No se pudieron actualizar los tipos de cambio" });
     }
 });
 

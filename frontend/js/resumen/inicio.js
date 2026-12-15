@@ -140,8 +140,9 @@ function nombresDeMoneda(codigo, paises) {
 }
 
 function pintarMonedas() {
-    document.getElementById("btnEditarTasas").hidden = !puedeEditarTasas;
-    document.getElementById("notaSoloAdmin").hidden = puedeEditarTasas;
+    // Los tipos de cambio salen de la API: todos pueden ver de dónde salió cada valor
+    document.getElementById("btnEditarTasas").hidden = false;
+    document.getElementById("notaSoloAdmin").hidden = true;
     document.getElementById("textoMonedaBase").textContent = t("monedaBaseTitulo");
     const tipos = estado.tiposCambio;
 

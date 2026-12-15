@@ -178,3 +178,7 @@ html[data-tema="claro"] .selector-lista-codigo { border-color: rgba(8, 120, 150,
 .iniciativa-periodo { display: flex; align-items: flex-start; gap: .4rem; margin: -.15rem 0 .55rem; color: var(--midas-muted); font-size: .8rem; line-height: 1.35; }
 .iniciativa-periodo:empty { display: none; }
 .iniciativa-periodo i { color: var(--midas-cyan, #00d9e8); }
+
+/* Botón "Actualizar desde la API" mientras consulta */
+.girando .bi-arrow-repeat { display: inline-block; animation: girar-tasas 1s linear infinite; }
+@keyframes girar-tasas { to { transform: rotate(360deg); } }

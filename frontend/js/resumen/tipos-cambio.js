@@ -1,5 +1,6 @@
-// Página para ver y editar los tipos de cambio (1 US$ = X en cada moneda).
-// Todos los usuarios la ven; solo admin_super y admin pueden guardar cambios.
+// Página de tipos de cambio (1 US$ = X en cada moneda). Los valores salen de la API de tipos de cambio:
+// todos los usuarios los ven y admin_super o admin pueden pedir una lectura nueva con "Actualizar desde la API".
+// Escribirlos a mano solo aparece si el servidor lo habilita (TIPOS_CAMBIO_MANUAL=true).
 const API_TASAS = window.MIDAS_API || "http://localhost:3000";
 const tokenTasas = sessionStorage.getItem("token");
 const usuarioTasas = JSON.parse(sessionStorage.getItem("usuario") || "{}");
@@ -61,7 +62,7 @@ function pintar() {
         const tasa = crear("td");
         if (codigo === "USD") {
             tasa.append(crear("span", "tasas-base", "1 · " + t("monedaBase")));
-        } else if (puedeEditar) {
+        } else if (puedeEditar && tipos.manual_habilitado) {
             const formulario = crear("form", "moneda-editar");
             const campo = crear("input", "form-control form-control-sm");
             campo.type = "number";
@@ -114,6 +115,32 @@ async function guardarTasa(codigo, valor, boton) {
     }
 }
 
+async function actualizarDesdeApi() {
+    const boton = document.getElementById("btnActualizarTasas");
+    boton.disabled = true;
+    boton.classList.add("girando");
+    avisar(t("tasasActualizando"));
+    try {
+        const respuesta = await fetch(API_TASAS + "/tipos-cambio/actualizar", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + tokenTasas }
+        });
+        const datos = await respuesta.json().catch(() => ({}));
+        if (!respuesta.ok) {
+            avisar(t("errorActualizarTasas", { mensaje: datos.mensaje || respuesta.status }), "error");
+            return;
+        }
+        tipos = datos;
+        pintar();
+        avisar(t("tasasActualizadas", { n: datos.resultado ? datos.resultado.guardadas : "" }), "ok");
+    } catch (error) {
+        avisar(t("errorActualizarTasas", { mensaje: error.message }), "error");
+    } finally {
+        boton.disabled = false;
+        boton.classList.remove("girando");
+    }
+}
+
 async function cargar() {
     try {
         const respuesta = await fetch(API_TASAS + "/tipos-cambio", { headers: { Authorization: "Bearer " + tokenTasas } });
@@ -130,6 +157,9 @@ document.title = "MIDAS · " + t("navMonedas");
 document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
 document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
 document.getElementById("btnPanelAdministracion").hidden = usuarioTasas.rol === "usuario";
-avisar(t(puedeEditar ? "ayudaMonedasEditar" : "ayudaMonedasVer"));
+avisar(t("ayudaMonedasApi"));
+const botonActualizar = document.getElementById("btnActualizarTasas");
+botonActualizar.hidden = !puedeEditar;
+botonActualizar.addEventListener("click", actualizarDesdeApi);
 pintar();
 if (tokenTasas) cargar();

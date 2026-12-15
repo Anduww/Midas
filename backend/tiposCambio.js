@@ -57,10 +57,11 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
         }
     }
 
-    // Guarda las tasas del mes en curso que falten. Devuelve qué hizo, para el log y las pruebas.
-    async function asegurarMes({ url = URL_POR_DEFECTO, motivo = "revision" } = {}) {
+    // Guarda las tasas del mes en curso que falten. Con forzar=true las vuelve a leer todas y reemplaza las del mes
+    // (botón "Actualizar desde la API"). Devuelve qué hizo, para el log y las pruebas.
+    async function asegurarMes({ url = URL_POR_DEFECTO, motivo = "revision", forzar = false } = {}) {
         const mes = mesDe(ahora());
-        const guardadas = await pool.query("SELECT moneda FROM public.tipo_cambio_mes WHERE mes = $1", [mes]);
+        const guardadas = forzar ? { rows: [] } : await pool.query("SELECT moneda FROM public.tipo_cambio_mes WHERE mes = $1", [mes]);
         const faltan = monedasApi.filter(m => !guardadas.rows.some(f => f.moneda === m));
         if (!faltan.length) return { mes, estado: "al_dia", guardadas: 0 };
 
@@ -82,10 +83,13 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
         try {
             await cliente.query("BEGIN");
             for (const moneda of nuevas) {
-                // ON CONFLICT DO NOTHING: si alguien la escribió a mano mientras tanto, gana la manual
+                // Sin forzar, ON CONFLICT DO NOTHING: si alguien la escribió a mano mientras tanto, gana la manual
                 const r = await cliente.query(
                     `INSERT INTO public.tipo_cambio_mes (mes, moneda, tasa, fuente, fecha_fuente)
-                     VALUES ($1, $2, $3, 'api', $4) ON CONFLICT (mes, moneda) DO NOTHING`,
+                     VALUES ($1, $2, $3, 'api', $4) ON CONFLICT (mes, moneda) ` + (forzar
+                        ? `DO UPDATE SET tasa = EXCLUDED.tasa, fuente = 'api', fecha_fuente = EXCLUDED.fecha_fuente,
+                              guardado_en = NOW(), actualizado_por = NULL`
+                        : "DO NOTHING"),
                     [mes, moneda, leido.tasas[moneda], leido.fecha]);
                 if (r.rowCount) {
                     await cliente.query(
@@ -105,7 +109,7 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
         await registrarLog({
             nivel: sinDato.length ? "warn" : "info", origen: "tipos_cambio", accion: "guardar_mes",
             mensaje: "Tipos de cambio de " + mes.slice(0, 7) + " guardados desde la API (" + nuevas.length + " monedas" +
-                (motivo === "arranque" ? ", al reiniciar el servidor" : "") + ")" +
+                (motivo === "arranque" ? ", al reiniciar el servidor" : motivo === "manual" ? ", a pedido de un administrador" : "") + ")" +
                 (sinDato.length ? ". La API no trajo: " + sinDato.join(", ") : ""),
             detalle: nuevas.map(m => m + "=" + leido.tasas[m]).join(" ")
         });
@@ -114,22 +118,33 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
     }
 
     // Una sola revisión a la vez (el arranque y el reloj pueden coincidir)
-    function revisar(opciones) {
+    function revisar(opciones = {}) {
+        if (opciones.forzar) {
+            // Espera la revisión en curso y después vuelve a leer todo
+            const previa = enCurso ? enCurso.catch(() => {}) : Promise.resolve();
+            enCurso = previa.then(() => asegurarMes(opciones)).finally(() => { enCurso = null; });
+            return enCurso;
+        }
         if (!enCurso) enCurso = asegurarMes(opciones).finally(() => { enCurso = null; });
         return enCurso;
     }
 
+    const urlApi = (env = process.env) => env.TIPOS_CAMBIO_API_URL || URL_POR_DEFECTO;
+
     // Encendida salvo TIPOS_CAMBIO_AUTOMATICO=false
     function iniciar(env = process.env) {
         if (env.TIPOS_CAMBIO_AUTOMATICO === "false") return false;
-        const url = env.TIPOS_CAMBIO_API_URL || URL_POR_DEFECTO;
+        const url = urlApi(env);
         const tick = motivo => revisar({ url, motivo }).catch(error => console.error("No se pudieron revisar los tipos de cambio:", error.message));
         tick("arranque");
         setInterval(() => tick("revision"), REVISAR_CADA_MS).unref();
         return true;
     }
 
-    return { revisar, iniciar, asegurarMes };
+    // Lectura completa a pedido: reemplaza las tasas del mes en curso con las de la API
+    const actualizarAhora = (env = process.env) => revisar({ url: urlApi(env), motivo: "manual", forzar: true });
+
+    return { revisar, iniciar, asegurarMes, actualizarAhora };
 }
 
 module.exports = { crearTiposCambio, prepararTablaTiposCambioMes, leerTasas, mesDe, URL_POR_DEFECTO };
