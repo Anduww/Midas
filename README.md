@@ -95,8 +95,7 @@ Opcionales (si no se indican, valen lo que dice cada comentario):
 
 ```env
 PORT=3000                     # puerto del backend y del frontend
-TIPOS_CAMBIO_AUTOMATICO=true  # false: no se leen de la API
-TIPOS_CAMBIO_MANUAL=false     # true: un administrador también puede escribirlos a mano
+TIPOS_CAMBIO_AUTOMATICO=true  # false: los tipos de cambio solo se escriben a mano
 TIPOS_CAMBIO_API_URL=https://open.er-api.com/v6/latest/USD
 ```
 
@@ -225,7 +224,7 @@ Cierra la pestaña del frontend y detén el backend con `Ctrl+C` en la terminal 
 ## Cómo usar la aplicación
 
 1. **Iniciar sesión:** introduce el correo y la contraseña de una cuenta activa.
-2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se guardan solos el día 1 de cada mes; desde el selector se abre la página **Tipos de cambio** (`resumen/tipos-cambio.html`), que muestra de dónde salió cada valor; un administrador puede pedir ahí una lectura nueva con **Actualizar desde la API**.
+2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se guardan solos el día 1 de cada mes; desde el selector, un administrador entra a la página **Editar tipos de cambio** (`resumen/tipos-cambio.html`) para ver de dónde salió cada valor (automático o a mano) y corregirlo.
 3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos, métricas y usuarios según el rol.
 4. **Variables:** administra las variables personalizadas. Cada una muestra qué métricas activas la usan; para desactivarla, primero hay que desactivar esas métricas. Si una métrica enviada ya la usó, su valor no se edita. Las variables de PRISMA se ven al armar la ecuación.
 5. **Grupos Globales:** crea o administra los grupos que organizan las métricas. Toda métrica nueva necesita un grupo.
@@ -287,8 +286,7 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `GET` | `/dashboard/evolucion-mensual?hasta=AAAA-MM&meses=N&capa=2\|3` | Evolución de cada grupo en los N meses (1 a 12) que terminan en `hasta`. |
 | `GET` | `/tipos-cambio` | Tipos de cambio vigentes desde el dólar, con su origen (`api`, `manual` o `inicial`). |
 | `GET` | `/tipos-cambio/historial?anio=AAAA` | Tipo de cambio guardado en cada mes del año. |
-| `POST` | `/tipos-cambio/actualizar` | Volver a leer ahora todas las tasas del mes desde la API (`admin_super`, `admin`). |
-| `PUT` | `/tipos-cambio/:moneda` | Escribir una tasa a mano; solo con `TIPOS_CAMBIO_MANUAL=true` (`admin_super`, `admin`). |
+| `PUT` | `/tipos-cambio/:moneda` | Corregir una tasa del mes en curso (`admin_super`, `admin`). |
 | `GET` | `/dashboard/ejecuciones?mes=AAAA-MM&iniciativa=&estatus=&pagina=` | Detalle por ejecución del Resumen (50 por página). |
 | `GET` | `/api/informes` y subrutas | API de informes: ver [API de informes](#api-de-informes). |
 | `GET` | `/api/capas` | Niveles de detalle disponibles. |
@@ -307,8 +305,7 @@ El ahorro se calcula en dólares y se convierte a la moneda de cada país con el
 - **Día 1 de cada mes:** MIDAS lee los valores de una API de tipos de cambio (por defecto [ExchangeRate-API](https://www.exchangerate-api.com/), `https://open.er-api.com/v6/latest/USD`, sin clave) y los guarda en `tipo_cambio_mes` como el valor de ese mes. Revisa cada hora, así que el cambio de mes se detecta el mismo día 1.
 - **Al reiniciar el servidor:** si el mes en curso todavía no tiene sus tasas (porque el servidor estaba apagado el día 1 o la API no respondió), las lee en ese momento. Si ya las tiene, no vuelve a llamar a la API.
 - **Si la API falla:** no se guarda nada, queda un aviso en los logs del sistema y se reintenta a la hora. Mientras tanto se usan las últimas tasas guardadas.
-- **Sin ingreso manual (en prueba):** los valores salen solo de la API; la página **Tipos de cambio** es de consulta y muestra de dónde salió cada valor. Un `admin_super` o `admin` puede pulsar **Actualizar desde la API** para volver a leer en ese momento todas las tasas del mes (`POST /tipos-cambio/actualizar`).
-- Para volver a permitir que un administrador las escriba a mano, define `TIPOS_CAMBIO_MANUAL=true` y reinicia. Una tasa escrita a mano queda como el valor del mes (`fuente = manual`) y la lectura automática del día 1 no la reemplaza; **Actualizar desde la API** sí.
+- **Corrección manual:** un `admin_super` o `admin` puede corregir una tasa en **Editar tipos de cambio**. Queda como el valor del mes (`fuente = manual`) y la lectura automática ya no la reemplaza.
 - **Informes de meses pasados:** usan el tipo de cambio guardado en ese mes. Si ese mes no tiene uno, usan el del último mes anterior guardado y, si no hay ninguno, el vigente (`fuente_tasa` lo indica).
 - Para usar otra API (por ejemplo, ExchangeRate-API con clave, o el valor oficial de un banco central), define `TIPOS_CAMBIO_API_URL`. Debe responder en JSON con base USD y las tasas en `rates` o `conversion_rates`. Para escribirlas solo a mano: `TIPOS_CAMBIO_AUTOMATICO=false`.
 
