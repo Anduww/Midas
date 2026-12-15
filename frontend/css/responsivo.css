@@ -178,3 +178,62 @@ html[data-tema="claro"] .selector-lista-codigo { border-color: rgba(8, 120, 150,
 .iniciativa-periodo { display: flex; align-items: flex-start; gap: .4rem; margin: -.15rem 0 .55rem; color: var(--midas-muted); font-size: .8rem; line-height: 1.35; }
 .iniciativa-periodo:empty { display: none; }
 .iniciativa-periodo i { color: var(--midas-cyan, #00d9e8); }
+
+/* ======================================================================
+   Detalle por iniciativa: sin espacios vacíos
+   ====================================================================== */
+/* Los 5 recuadros del mes llenan su fila en cualquier ancho:
+   angosto: ahorro a todo el ancho y luego de a 2 · medio: 3 arriba y 2 abajo · ancho: los 5 en una fila */
+.iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+@container (min-width: 30rem) {
+    .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .iniciativa-mes .proyecto-rapidos > * { grid-column: span 2; }
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5) ~ :nth-child(n + 4) { grid-column: span 3; }
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5) { grid-column: span 2; }
+}
+@container (min-width: 56rem) {
+    .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+    .iniciativa-mes .proyecto-rapidos > *,
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5),
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5) ~ :nth-child(n + 4) { grid-column: auto; }
+}
+
+/* En pantallas con lista al lado, la lista y el detalle llegan hasta el final de la pantalla */
+@media (min-width: 768px) {
+    .principal:has(#vista-resultados:not([hidden])) { display: flex; flex-direction: column; }
+    .principal:has(#vista-resultados:not([hidden])) > #vista-resultados { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
+    #vista-resultados .iniciativas-vista { grid-template-rows: auto minmax(0, 1fr); min-height: 100%; }
+    #vista-resultados .iniciativas-cuerpo { align-items: stretch; }
+    #vista-resultados .iniciativa-detalle { align-self: stretch; align-content: start; }
+    #vista-resultados .iniciativas-lista { max-height: none; }
+}
+
+/* ======================================================================
+   Panel de administración: tablas sin huecos y tarjetas en celular
+   ====================================================================== */
+/* La columna de acciones mide lo que sus botones; el resto del ancho queda para los datos
+   (solo cuando la tabla se ve como tabla: desde 1200 px) */
+@media (min-width: 1200px) {
+    .vista-admin .table :is(th, td).position-sticky { width: 1%; white-space: nowrap; }
+}
+.vista-admin .table thead th.position-sticky { background-color: #0a1c2d !important; }
+.vista-admin .table tbody td.position-sticky { background-color: #071522 !important; }
+html[data-tema="claro"] .vista-admin .table thead th.position-sticky { background-color: #eef3f7 !important; }
+
+@media (max-width: 1199.98px) {
+    /* Tablas como tarjetas: los botones de cada fila en una línea, a la derecha (no uno debajo del otro) */
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky {
+        display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; width: auto; white-space: normal;
+    }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky > .btn { margin: 0 !important; }
+}
+/* Tablet con el menú arriba: el contenido también llega hasta el final de la pantalla */
+@media (min-width: 768px) and (max-width: 991.98px) {
+    .tablero:has(#vista-resultados:not([hidden])) { display: flex; flex-direction: column; min-height: 100dvh; }
+    .tablero:has(#vista-resultados:not([hidden])) > .principal { flex: 1 1 auto; }
+}
+/* Celular: el orden ocupa el resto de la fila de los países */
+@media (max-width: 575.98px) {
+    .iniciativas-orden { flex: 1 1 8rem; }
+}
