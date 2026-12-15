@@ -13,6 +13,7 @@ const { crearProyectosPrisma, idsDeLaCopia, horasMensuales } = require("./prisma
 const { NIVELES, capaGlobal, capaIniciativa, valoresPorIniciativa } = require("./capas");
 const { crearTiposCambio, prepararTablaTiposCambioMes, mesDe } = require("./tiposCambio");
 const { crearInformes } = require("./informes");
+const { ROLES, INFO_ROLES, CATALOGO, prepararTablaPermisos, crearPermisos } = require("./permisos");
 
 // ---------- CONFIGURACIÓN OBLIGATORIA ----------
 // Si falta algo en el .env, el servidor avisa y no arranca
@@ -189,6 +190,7 @@ app.use((req, res, next) => {
         if (req.method === "GET" || !req.user) return;
         cacheResumenDashboard = null;
         cacheHorasAhorradasAcumuladas = null;
+        if (entidad === "roles") return; // la ruta de permisos deja su propio registro, con el detalle de los cambios
         let accion = { POST: "crear", PUT: "editar", DELETE: "eliminar" }[req.method] || "modificar";
         if (req.method === "PATCH" && partes[2]) accion = partes[2]; // activar / desactivar
         if (partes[0] === "calculos" && partes[2] === "enviar") accion = "enviar";
@@ -382,8 +384,9 @@ async function prepararEsquema() {
     for (const [moneda, tasa] of Object.entries(TASAS_INICIALES)) {
         await pool.query("INSERT INTO public.tipo_cambio (moneda, tasa) VALUES ($1, $2) ON CONFLICT (moneda) DO NOTHING", [moneda, tasa]);
     }
-    // Tipo de cambio de cada mes (lo guarda la lectura automática del día 1 o un administrador)
+    // Tipo de cambio de cada mes (lo guarda la lectura automática de cada 24 h o un administrador)
     await prepararTablaTiposCambioMes(pool);
+    await prepararTablaPermisos(pool);
 
     await pool.query(`CREATE TABLE IF NOT EXISTS public.grupo_metrica_global (
         id SERIAL PRIMARY KEY,
@@ -427,10 +430,9 @@ async function prepararEsquema() {
         ON public.metrica (lower(nombre_tabla)) WHERE nombre_tabla IS NOT NULL`);
 }
 
-// ---------- ROLES ----------
-// admin_super: edita, desactiva y elimina todo | admin: agrega data | usuario: solo consulta
-
-const ROLES = ["admin_super", "admin", "usuario"];
+// ---------- ROLES Y PERMISOS ----------
+// Qué puede hacer cada rol se configura en Usuarios > Roles y permisos (ver permisos.js).
+// admin_super siempre lo puede todo.
 
 // ---------- UTILIDADES DE VALIDACIÓN ----------
 
@@ -579,18 +581,22 @@ async function verificarToken(req, res, next) {
     }
 }
 
-// Deja pasar solo a los roles indicados. Siempre va DESPUÉS de verificarToken
-function permitir(...roles) {
-    return (req, res, next) => {
-        if (!roles.includes(req.user.rol)) {
-            return res.status(403).json({ mensaje: "No tienes permiso para esta acción" });
+const permisos = crearPermisos({ pool });
+
+// Deja pasar si el rol tiene al menos uno de los permisos indicados. Siempre va DESPUÉS de verificarToken
+function requiere(...claves) {
+    return async (req, res, next) => {
+        try {
+            for (const clave of claves) {
+                if (await permisos.tiene(req.user.rol, clave)) return next();
+            }
+            res.status(403).json({ mensaje: "No tienes permiso para esta acción" });
+        } catch (error) {
+            console.error("No se pudieron revisar los permisos:", error);
+            res.status(500).json({ mensaje: "Error del servidor" });
         }
-        next();
     };
 }
-
-const soloSuper = permitir("admin_super");
-const puedeAgregar = permitir("admin_super", "admin");
 
 // ---------- DATOS DE LA SESIÓN ACTUAL ----------
 
@@ -601,7 +607,7 @@ app.get("/yo", verificarToken, async (req, res) => {
             "SELECT id, nombre, email, rol FROM public.usuarios WHERE id = $1",
             [req.user.id]
         );
-        res.json(result.rows[0]);
+        res.json({ ...result.rows[0], permisos: await permisos.delRol(result.rows[0].rol) });
     } catch (error) {
         console.error(error);
         res.status(500).json({ mensaje: "Error del servidor" });
@@ -766,7 +772,7 @@ app.get("/variables/prisma", verificarToken, async (req, res) => {
 });
 
 // Agregar: admin_super y admin
-app.post("/variables", verificarToken, puedeAgregar, async (req, res) => {
+app.post("/variables", verificarToken, requiere("variables.crear"), async (req, res) => {
     try {
         const datos = datosVariable(req.body || {});
         if (datos.error) return res.status(400).json({ mensaje: datos.error });
@@ -793,7 +799,7 @@ app.post("/variables", verificarToken, puedeAgregar, async (req, res) => {
 });
 
 // Editar: solo admin_super y solo antes de que una métrica enviada la use
-app.put("/variables/:id", verificarToken, soloSuper, async (req, res) => {
+app.put("/variables/:id", verificarToken, requiere("variables.editar"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -868,11 +874,11 @@ function cambiarEstadoVariable(habilitada) {
     };
 }
 
-app.patch("/variables/:id/desactivar", verificarToken, soloSuper, cambiarEstadoVariable(false));
-app.patch("/variables/:id/activar", verificarToken, soloSuper, cambiarEstadoVariable(true));
+app.patch("/variables/:id/desactivar", verificarToken, requiere("variables.estado"), cambiarEstadoVariable(false));
+app.patch("/variables/:id/activar", verificarToken, requiere("variables.estado"), cambiarEstadoVariable(true));
 
 // Eliminar: solo admin_super y solo variables ya desactivadas
-app.delete("/variables/:id", verificarToken, soloSuper, async (req, res) => {
+app.delete("/variables/:id", verificarToken, requiere("variables.eliminar"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -920,7 +926,7 @@ app.get("/grupos-globales", verificarToken, async (req, res) => {
     }
 });
 
-app.post("/grupos-globales", verificarToken, puedeAgregar, async (req, res) => {
+app.post("/grupos-globales", verificarToken, requiere("grupos.crear"), async (req, res) => {
     const datos = datosGrupoGlobal(req.body || {});
     if (datos.error) return res.status(400).json({ mensaje: datos.error });
     try {
@@ -940,7 +946,7 @@ app.post("/grupos-globales", verificarToken, puedeAgregar, async (req, res) => {
     }
 });
 
-app.put("/grupos-globales/:id", verificarToken, soloSuper, async (req, res) => {
+app.put("/grupos-globales/:id", verificarToken, requiere("grupos.editar"), async (req, res) => {
     const id = idValido(req.params.id);
     if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
     const datos = datosGrupoGlobal(req.body || {});
@@ -964,7 +970,7 @@ app.put("/grupos-globales/:id", verificarToken, soloSuper, async (req, res) => {
     }
 });
 
-app.delete("/grupos-globales/:id", verificarToken, soloSuper, async (req, res) => {
+app.delete("/grupos-globales/:id", verificarToken, requiere("grupos.eliminar"), async (req, res) => {
     const id = idValido(req.params.id);
     if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
     try {
@@ -1164,7 +1170,7 @@ async function obtenerResumenDashboard() {
 }
 
 // ---------- TIPOS DE CAMBIO (para mostrar el ahorro en la moneda de cada país) ----------
-// El ahorro se calcula en dólares. El día 1 de cada mes (y en cada reinicio, si el mes aún no las tiene)
+// El ahorro se calcula en dólares. Cada 24 h (y en cada reinicio, si faltan o tienen más de 24 h)
 // MIDAS lee las tasas de una API de tipos de cambio y las guarda como el valor del mes (tipo_cambio_mes).
 // public.tipo_cambio conserva la última tasa de cada moneda; un administrador puede corregirla a mano.
 // Los valores iniciales son solo de referencia, hasta la primera lectura.
@@ -1179,6 +1185,8 @@ const tiposCambio = crearTiposCambio({
     alGuardar: () => { cacheResumenDashboard = null; }
 });
 let tiposCambioAutomaticos = false;
+// Los tipos de cambio salen solo de la API; escribirlos a mano queda apagado salvo TIPOS_CAMBIO_MANUAL=true
+const tiposCambioManuales = () => process.env.TIPOS_CAMBIO_MANUAL === "true";
 
 async function obtenerTiposCambio() {
     const mes = mesDe(new Date());
@@ -1196,9 +1204,10 @@ async function obtenerTiposCambio() {
         base: "USD",
         mes: mes.slice(0, 7),
         automatico: tiposCambioAutomaticos,
+        manual_habilitado: tiposCambioManuales(),
         fuente: fuentes.size === 1 ? [...fuentes][0] : "mixta",
         tasas: Object.fromEntries(r.rows.map(f => [f.moneda, Number(f.tasa)])),
-        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa), fuente: f.moneda === "USD" ? "base" : f.fuente || "inicial" }))
+        detalle: r.rows.map(f => ({ ...f, tasa: Number(f.tasa), fuente: f.fuente || (f.moneda === "USD" ? "base" : "inicial") }))
     };
 }
 
@@ -1226,8 +1235,11 @@ app.get("/tipos-cambio", verificarToken, async (req, res) => {
 });
 
 // Cambiar una tasa: admin_super y admin. El dólar siempre vale 1
-app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) => {
+app.put("/tipos-cambio/:moneda", verificarToken, requiere("tipos_cambio.editar"), async (req, res) => {
     try {
+        if (!tiposCambioManuales()) {
+            return res.status(403).json({ mensaje: "Los tipos de cambio se obtienen automáticamente desde la API de tipos de cambio" });
+        }
         const moneda = String(req.params.moneda || "").toUpperCase();
         if (!Object.hasOwn(TASAS_INICIALES, moneda)) return res.status(404).json({ mensaje: "Moneda no encontrada" });
         if (moneda === "USD") return res.status(400).json({ mensaje: "El dólar es la moneda base: siempre vale 1" });
@@ -1236,7 +1248,7 @@ app.put("/tipos-cambio/:moneda", verificarToken, puedeAgregar, async (req, res) 
         await pool.query(
             `UPDATE public.tipo_cambio SET tasa = $1, actualizado_en = NOW(), actualizado_por = $2 WHERE moneda = $3`,
             [tasa, req.user.id, moneda]);
-        // También queda como el valor del mes en curso: la lectura automática ya no lo reemplaza
+        // También queda como el valor del mes en curso: la lectura automática de cada 24 h ya no lo reemplaza
         await pool.query(
             `INSERT INTO public.tipo_cambio_mes (mes, moneda, tasa, fuente, actualizado_por)
              VALUES ($1, $2, $3, 'manual', $4)
@@ -1354,7 +1366,7 @@ async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina =
         AND ($3::text IS NULL OR upper(e.codigo) = $3) AND ($4::text IS NULL OR e.estatus = $4)`;
     const params = [inicio, fin, codigo, estatus];
 
-    const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses] = await Promise.all([
+    const [iniciativas, porIniciativa, cierres, filas, cuenta, meses, ultimaLectura, exitosasDetalle, resumen, ultimosMeses, porDia] = await Promise.all([
         pool.query(`SELECT upper(codigo) AS codigo, nombre, pais, proyecto_id, fecha_implementacion::text AS implementada
                     FROM public.prisma_iniciativa WHERE fuera_de_alcance_en IS NULL ORDER BY codigo`),
         pool.query(`SELECT upper(e.codigo) AS codigo, COUNT(*)::int AS total,
@@ -1393,7 +1405,11 @@ async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina =
         pool.query(`SELECT codigo, to_char(MAX(mes), 'YYYY-MM') AS mes FROM (
                         SELECT upper(codigo) AS codigo, mes FROM public.prisma_ejecucion_cierre WHERE total > 0
                         UNION ALL SELECT upper(codigo), date_trunc('month', dia)::date FROM public.prisma_ejecucion) m
-                    GROUP BY codigo`)
+                    GROUP BY codigo`),
+        // Ejecuciones de cada día del mes (con los mismos filtros): actividad diaria de una iniciativa
+        pool.query(`SELECT to_char(e.dia, 'YYYY-MM-DD') AS dia, COUNT(*)::int AS total,
+                           COUNT(*) FILTER (WHERE e.estatus = 'EXITOSA')::int AS exitosas
+                    FROM public.prisma_ejecucion e WHERE ${filtro} GROUP BY 1 ORDER BY 1`, params)
     ]);
 
     const nombres = new Map(iniciativas.rows.map(i => [i.codigo, i]));
@@ -1527,6 +1543,7 @@ async function detalleEjecuciones({ mes, codigo = null, estatus = null, pagina =
         dias_mes: diasMes,
         dias_transcurridos: diasTranscurridos,
         ultimo_mes_por_iniciativa: Object.fromEntries(ultimosMeses.rows.map(f => [f.codigo, f.mes])),
+        por_dia: porDia.rows,
         ejecuciones: filas.rows.map(fila => {
             const v = valorDeEjecucion(fila.codigo);
             const exitosa = fila.estatus === "EXITOSA";
@@ -1667,11 +1684,11 @@ app.get("/dashboard/evolucion-mensual", verificarToken, async (req, res) => {
     }
 });
 
-// Ver: cualquier usuario con sesión. Los borradores solo los ven admin_super y admin
+// Ver: cualquier usuario con sesión. Los borradores solo los ven los roles que pueden trabajar con ellos
 // (el filtro se hace aquí, en el servidor; ocultarlos en pantalla no basta)
 app.get("/calculos", verificarToken, async (req, res) => {
     try {
-        const verBorradores = req.user.rol !== "usuario";
+        const verBorradores = await permisos.tiene(req.user.rol, "metricas.borradores");
         const result = await pool.query(
             `SELECT m.id, m.nombre, m.nombre_tabla, m.proyecto_id, m.proyecto_nombre,
                     m.tipo_resultado, m.capa, m.grupo_global_id, g.nombre AS grupo_global_nombre,
@@ -1695,7 +1712,7 @@ app.get("/calculos", verificarToken, async (req, res) => {
 });
 
 // Previsualizar: calcula sin guardar nada (para ver el resultado antes de guardar o enviar)
-app.post("/calculos/previsualizar", verificarToken, puedeAgregar, async (req, res) => {
+app.post("/calculos/previsualizar", verificarToken, requiere("metricas.borradores"), async (req, res) => {
     try {
         const proyecto = idValido((req.body || {}).proyecto_id);
         const ecuacion = textoLimpio((req.body || {}).ecuacion);
@@ -1713,7 +1730,7 @@ app.post("/calculos/previsualizar", verificarToken, puedeAgregar, async (req, re
 });
 
 // Crear borrador: admin_super y admin
-app.post("/calculos", verificarToken, puedeAgregar, async (req, res) => {
+app.post("/calculos", verificarToken, requiere("metricas.borradores"), async (req, res) => {
     try {
         const d = await datosMetrica(req.body || {});
         if (d.error) return res.status(400).json({ mensaje: d.error });
@@ -1737,7 +1754,7 @@ app.post("/calculos", verificarToken, puedeAgregar, async (req, res) => {
 });
 
 // Editar: SOLO borradores
-app.put("/calculos/:id", verificarToken, puedeAgregar, async (req, res) => {
+app.put("/calculos/:id", verificarToken, requiere("metricas.borradores"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -1771,7 +1788,7 @@ app.put("/calculos/:id", verificarToken, puedeAgregar, async (req, res) => {
 });
 
 // Enviar: el borrador pasa a activa y ya no se puede modificar. Aquí se elige texto plano o tabla
-app.post("/calculos/:id/enviar", verificarToken, puedeAgregar, async (req, res) => {
+app.post("/calculos/:id/enviar", verificarToken, requiere("metricas.enviar"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -1812,7 +1829,7 @@ app.post("/calculos/:id/enviar", verificarToken, puedeAgregar, async (req, res) 
 });
 
 // Desactivar (pasa al historial) o activar de nuevo: solo admin_super. Nada más se puede cambiar
-app.patch("/calculos/:id/desactivar", verificarToken, soloSuper, async (req, res) => {
+app.patch("/calculos/:id/desactivar", verificarToken, requiere("metricas.estado"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -1845,7 +1862,7 @@ app.patch("/calculos/:id/desactivar", verificarToken, soloSuper, async (req, res
     }
 });
 
-app.patch("/calculos/:id/activar", verificarToken, soloSuper, async (req, res) => {
+app.patch("/calculos/:id/activar", verificarToken, requiere("metricas.estado"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -1877,7 +1894,7 @@ app.patch("/calculos/:id/activar", verificarToken, soloSuper, async (req, res) =
 });
 
 // Eliminar: SOLO borradores
-app.delete("/calculos/:id", verificarToken, puedeAgregar, async (req, res) => {
+app.delete("/calculos/:id", verificarToken, requiere("metricas.borradores"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) return res.status(400).json({ mensaje: "Id inválido" });
@@ -1979,7 +1996,7 @@ app.post("/login", limitarLogin, async (req, res) => {
         // 9. Responder con el token y los datos básicos
         res.json({
             token,
-            usuario: { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol }
+            usuario: { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol, permisos: await permisos.delRol(usuario.rol) }
         });
     } catch (error) {
         console.error(error);
@@ -2045,10 +2062,28 @@ app.post("/registro", limitarRegistro, async (req, res) => {
     }
 });
 
-// ---------- USUARIOS (solo admin_super) ----------
+// ---------- USUARIOS (permiso usuarios.gestionar; eliminar, usuarios.eliminar) ----------
+// Quien no es Admin Super no puede crear, editar, desactivar ni eliminar cuentas Admin Super, ni dar ese rol:
+// así nadie se sube de rol solo.
+const esSuperReq = req => req.user.rol === "admin_super";
+
+async function protegerSuper(req, res, next) {
+    if (esSuperReq(req)) return next();
+    try {
+        const id = idValido(req.params.id);
+        const r = id === null ? { rows: [] } : await pool.query("SELECT rol FROM public.usuarios WHERE id = $1", [id]);
+        if (r.rows[0] && r.rows[0].rol === "admin_super") {
+            return res.status(403).json({ mensaje: "Solo un Admin Super puede cambiar una cuenta Admin Super" });
+        }
+        next();
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ mensaje: "Error del servidor" });
+    }
+}
 
 // Listar usuarios (los no activos primero)
-app.get("/usuarios", verificarToken, soloSuper, async (req, res) => {
+app.get("/usuarios", verificarToken, requiere("usuarios.gestionar"), async (req, res) => {
     try {
         const result = await pool.query(
             `SELECT id, nombre, email, rol, activo, desactivado, creado_en
@@ -2063,7 +2098,7 @@ app.get("/usuarios", verificarToken, soloSuper, async (req, res) => {
 });
 
 // Crear usuario directamente (ya activo)
-app.post("/usuarios", verificarToken, soloSuper, async (req, res) => {
+app.post("/usuarios", verificarToken, requiere("usuarios.gestionar"), async (req, res) => {
     try {
         const body = req.body || {};
 
@@ -2093,6 +2128,9 @@ app.post("/usuarios", verificarToken, soloSuper, async (req, res) => {
         if (!ROLES.includes(rolFinal)) {
             return res.status(400).json({ mensaje: "Rol inválido" });
         }
+        if (rolFinal === "admin_super" && !esSuperReq(req)) {
+            return res.status(403).json({ mensaje: "Solo un Admin Super puede dar el rol Admin Super" });
+        }
 
         // 5. Hash de la contraseña
         const hash = await bcrypt.hash(password, 10);
@@ -2117,7 +2155,7 @@ app.post("/usuarios", verificarToken, soloSuper, async (req, res) => {
 });
 
 // Modificar un usuario: nombre, correo, rol y, si se envía, contraseña nueva
-app.put("/usuarios/:id", verificarToken, soloSuper, async (req, res) => {
+app.put("/usuarios/:id", verificarToken, requiere("usuarios.gestionar"), async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) {
@@ -2147,9 +2185,16 @@ app.put("/usuarios/:id", verificarToken, soloSuper, async (req, res) => {
             return res.status(400).json({ mensaje: "Rol inválido" });
         }
 
-        // 4. Un admin super no puede quitarse a sí mismo el rol (siempre queda alguien con control total)
-        if (id === req.user.id && rol !== "admin_super") {
-            return res.status(400).json({ mensaje: "No puedes quitarte el rol de Admin Super a ti mismo" });
+        // 4. Nadie cambia su propio rol (así siempre queda alguien con control total)
+        if (id === req.user.id && rol !== req.user.rol) {
+            return res.status(400).json({ mensaje: "No puedes cambiar tu propio rol" });
+        }
+        // 4b. Las cuentas y el rol Admin Super solo los toca un Admin Super
+        if (!esSuperReq(req)) {
+            const actual = await pool.query("SELECT rol FROM public.usuarios WHERE id = $1", [id]);
+            if (rol === "admin_super" || (actual.rows[0] && actual.rows[0].rol === "admin_super")) {
+                return res.status(403).json({ mensaje: "Solo un Admin Super puede cambiar una cuenta Admin Super" });
+            }
         }
 
         // 5. La contraseña es opcional; si viene, se valida
@@ -2198,7 +2243,7 @@ app.put("/usuarios/:id", verificarToken, soloSuper, async (req, res) => {
 });
 
 // Activar un usuario pendiente o reactivar uno desactivado
-app.patch("/usuarios/:id/activar", verificarToken, soloSuper, async (req, res) => {
+app.patch("/usuarios/:id/activar", verificarToken, requiere("usuarios.gestionar"), protegerSuper, async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) {
@@ -2224,7 +2269,7 @@ app.patch("/usuarios/:id/activar", verificarToken, soloSuper, async (req, res) =
 });
 
 // Desactivar un usuario activo (no se borra, solo no puede entrar)
-app.patch("/usuarios/:id/desactivar", verificarToken, soloSuper, async (req, res) => {
+app.patch("/usuarios/:id/desactivar", verificarToken, requiere("usuarios.gestionar"), protegerSuper, async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) {
@@ -2255,7 +2300,7 @@ app.patch("/usuarios/:id/desactivar", verificarToken, soloSuper, async (req, res
 });
 
 // Rechazar (pendiente) o eliminar (activo o desactivado) un usuario: se borra de la base
-app.delete("/usuarios/:id", verificarToken, soloSuper, async (req, res) => {
+app.delete("/usuarios/:id", verificarToken, requiere("usuarios.eliminar"), protegerSuper, async (req, res) => {
     try {
         const id = idValido(req.params.id);
         if (id === null) {
@@ -2283,16 +2328,70 @@ app.delete("/usuarios/:id", verificarToken, soloSuper, async (req, res) => {
     }
 });
 
-// ---------- AUDITORÍA (solo admin_super) ----------
+// ---------- ROLES Y PERMISOS ----------
+
+// Catálogo, roles, cuántas cuentas activas tiene cada uno y qué permisos tiene cada rol
+app.get("/roles/permisos", verificarToken, requiere("usuarios.gestionar", "roles.editar"), async (req, res) => {
+    try {
+        const cuentas = await pool.query(
+            "SELECT rol, COUNT(*)::int AS activos FROM public.usuarios WHERE activo GROUP BY rol");
+        res.set("Cache-Control", "private, max-age=0, must-revalidate");
+        res.json({
+            roles: ROLES.map(rol => ({
+                rol, ...INFO_ROLES[rol],
+                activos: (cuentas.rows.find(f => f.rol === rol) || { activos: 0 }).activos
+            })),
+            catalogo: CATALOGO,
+            asignados: await permisos.asignados(),
+            puede_editar: await permisos.tiene(req.user.rol, "roles.editar")
+        });
+    } catch (error) {
+        console.error("No se pudieron entregar los permisos:", error);
+        res.status(500).json({ mensaje: "No se pudieron cargar los permisos" });
+    }
+});
+
+// Guardar los permisos de los roles. Body: { asignados: { admin: [...], usuario: [...] } }
+app.put("/roles/permisos", verificarToken, requiere("roles.editar"), async (req, res) => {
+    try {
+        const pedidos = (req.body || {}).asignados;
+        if (!pedidos || typeof pedidos !== "object") {
+            return res.status(400).json({ mensaje: "Faltan los permisos de los roles" });
+        }
+        const antes = await permisos.asignados();
+        const asignados = await permisos.guardar(pedidos, req.user.id);
+        const cambios = ROLES.filter(rol => rol !== "admin_super").map(rol => {
+            const mas = asignados[rol].filter(c => !antes[rol].includes(c));
+            const menos = antes[rol].filter(c => !asignados[rol].includes(c));
+            return mas.length || menos.length
+                ? INFO_ROLES[rol].etiqueta + ": " + [...mas.map(c => "+" + c), ...menos.map(c => "-" + c)].join(" ") : null;
+        }).filter(Boolean);
+        registrarLogSistema({ nivel: "info", origen: "roles", accion: "PUT /roles/permisos", mensaje: "Permisos de roles actualizados",
+            detalle: cambios.join("; ") || "sin cambios", usuario: req.user, ip: req.ip });
+        auditar(req.user, "cambiar permisos", "roles", cambios.join("; ") || "sin cambios", req.ip);
+        res.json({ asignados });
+    } catch (error) {
+        console.error("No se pudieron guardar los permisos:", error);
+        res.status(500).json({ mensaje: "No se pudieron guardar los permisos" });
+    }
+});
+
+// ---------- AUDITORÍA (permiso actividad.ver) ----------
 
 // ?q= texto (usuario, acción, detalle) · ?orden=asc|desc · ?desde= ?hasta= (YYYY-MM-DD)
-app.get("/auditoria", verificarToken, soloSuper, async (req, res) => {
+// Filas por página pedidas por el cliente (para que la tabla quepa en su pantalla), entre 3 y 50
+function porPaginaSolicitada(valor, defecto) {
+    const n = Number.parseInt(valor, 10);
+    return Number.isInteger(n) ? Math.min(50, Math.max(3, n)) : defecto;
+}
+
+app.get("/auditoria", verificarToken, requiere("actividad.ver"), async (req, res) => {
     try {
         const orden = req.query.orden === "asc" ? "ASC" : "DESC";
         const cond = [], vals = [];
         const paginaSolicitada = Number.parseInt(req.query.pagina, 10);
         const pagina = Number.isInteger(paginaSolicitada) && paginaSolicitada > 0 ? paginaSolicitada : 1;
-        const porPagina = 10;
+        const porPagina = porPaginaSolicitada(req.query.por_pagina, 10);
 
         if (typeof req.query.q === "string" && req.query.q.trim() !== "") {
             vals.push("%" + req.query.q.trim() + "%");
@@ -2338,13 +2437,13 @@ app.get("/auditoria", verificarToken, soloSuper, async (req, res) => {
     }
 });
 
-app.get("/logs-sistema", verificarToken, soloSuper, async (req, res) => {
+app.get("/logs-sistema", verificarToken, requiere("actividad.ver"), async (req, res) => {
     try {
         const orden = req.query.orden === "asc" ? "ASC" : "DESC";
         const cond = [], vals = [];
         const paginaSolicitada = Number.parseInt(req.query.pagina, 10);
         const pagina = Number.isInteger(paginaSolicitada) && paginaSolicitada > 0 ? paginaSolicitada : 1;
-        const porPagina = 15;
+        const porPagina = porPaginaSolicitada(req.query.por_pagina, 15);
 
         if (typeof req.query.q === "string" && req.query.q.trim() !== "") {
             vals.push("%" + req.query.q.trim() + "%");
@@ -2497,7 +2596,7 @@ app.listen(PUERTO, async () => {
         }
     }).iniciar();
 
-    // Tipo de cambio del mes: se lee al reiniciar (si el mes aún no lo tiene) y luego cada hora, para guardarlo el día 1
+    // Tipo de cambio del mes: se revisa al reiniciar y luego cada hora; se vuelve a leer de la API cuando tiene 24 h
     tiposCambioAutomaticos = estadoBd === "conectada" && tiposCambio.iniciar();
 
     let lineaApi, lineaCopia, lineaFuente;
@@ -2529,7 +2628,7 @@ app.listen(PUERTO, async () => {
     fila("\u{1F504}", "Sincronización", "cada 24 h y al detectar una iniciativa nueva (revisa cada 10 min), " + (sincronizacionActiva ? "habilitada" : "apagada"));
     fila("\u{1F50C}", "API de PRISMA", lineaApi);
     fila("\u{1F4B1}", "Tipos de cambio", tiposCambioAutomaticos
-        ? "automáticos: se guardan el día 1 de cada mes y al reiniciar si faltan (" + (process.env.TIPOS_CAMBIO_API_URL ? "API configurada" : "ExchangeRate-API") + ")"
+        ? "automáticos: se leen de la API cada 24 h y al reiniciar si faltan o tienen más de 24 h (" + (process.env.TIPOS_CAMBIO_API_URL ? "API configurada" : "ExchangeRate-API") + ")"
         : "solo a mano (TIPOS_CAMBIO_AUTOMATICO=false)");
     fila("\u{1F4C4}", "Informes", "http://localhost:" + PUERTO + "/api/informes (JSON o ?formato=csv)");
     fila("\u{1F4C1}", "Respaldo PRISMA", (PRISMA_REAL ? process.env.PRISMA_DB_NAME : process.env.DB_NAME) + " (esquema " + ESQUEMA_PRISMA + "): " +

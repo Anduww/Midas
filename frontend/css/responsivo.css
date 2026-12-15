@@ -178,3 +178,367 @@ html[data-tema="claro"] .selector-lista-codigo { border-color: rgba(8, 120, 150,
 .iniciativa-periodo { display: flex; align-items: flex-start; gap: .4rem; margin: -.15rem 0 .55rem; color: var(--midas-muted); font-size: .8rem; line-height: 1.35; }
 .iniciativa-periodo:empty { display: none; }
 .iniciativa-periodo i { color: var(--midas-cyan, #00d9e8); }
+
+/* ======================================================================
+   Detalle por iniciativa: sin espacios vacíos
+   ====================================================================== */
+/* Los 5 recuadros del mes llenan su fila en cualquier ancho:
+   angosto: ahorro a todo el ancho y luego de a 2 · medio: 3 arriba y 2 abajo · ancho: los 5 en una fila */
+.iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+@container (min-width: 30rem) {
+    .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .iniciativa-mes .proyecto-rapidos > * { grid-column: span 2; }
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5) ~ :nth-child(n + 4) { grid-column: span 3; }
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5) { grid-column: span 2; }
+}
+@container (min-width: 56rem) {
+    .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+    .iniciativa-mes .proyecto-rapidos > *,
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5),
+    .iniciativa-mes .proyecto-rapidos > :first-child:nth-last-child(5) ~ :nth-child(n + 4) { grid-column: auto; }
+}
+
+/* En pantallas con lista al lado, la lista y el detalle llegan hasta el final de la pantalla */
+@media (min-width: 768px) {
+    .principal:has(#vista-resultados:not([hidden])) { display: flex; flex-direction: column; }
+    .principal:has(#vista-resultados:not([hidden])) > #vista-resultados { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
+    #vista-resultados .iniciativas-vista { grid-template-rows: auto minmax(0, 1fr); min-height: 100%; }
+    #vista-resultados .iniciativas-cuerpo { align-items: stretch; }
+    #vista-resultados .iniciativa-detalle { align-self: stretch; align-content: start; }
+    #vista-resultados .iniciativas-lista { max-height: none; }
+}
+
+/* ======================================================================
+   Panel de administración: tablas sin huecos y tarjetas en celular
+   ====================================================================== */
+/* La columna de acciones mide lo que sus botones; el resto del ancho queda para los datos
+   (solo cuando la tabla se ve como tabla: desde 1200 px) */
+@media (min-width: 1200px) {
+    .vista-admin .table :is(th, td).position-sticky { width: 1%; white-space: nowrap; }
+}
+.vista-admin .table thead th.position-sticky { background-color: #0a1c2d !important; }
+.vista-admin .table tbody td.position-sticky { background-color: #071522 !important; }
+html[data-tema="claro"] .vista-admin .table thead th.position-sticky { background-color: #eef3f7 !important; }
+
+@media (max-width: 1199.98px) {
+    /* Tablas como tarjetas: los botones de cada fila en una línea, a la derecha (no uno debajo del otro) */
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky {
+        display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; width: auto; white-space: normal;
+    }
+    .vista-admin .table-responsive > .table:not(.comparacion-mensual-tabla) > tbody > tr > td.position-sticky > .btn { margin: 0 !important; }
+}
+/* Tablet con el menú arriba: el contenido también llega hasta el final de la pantalla */
+@media (min-width: 768px) and (max-width: 991.98px) {
+    .tablero:has(#vista-resultados:not([hidden])) { display: flex; flex-direction: column; min-height: 100dvh; }
+    .tablero:has(#vista-resultados:not([hidden])) > .principal { flex: 1 1 auto; }
+}
+/* Celular: el orden ocupa el resto de la fila de los países */
+@media (max-width: 575.98px) {
+    .iniciativas-orden { flex: 1 1 8rem; }
+}
+
+/* ======================================================================
+   Detalle global: comparación anual y mensual lado a lado
+   (en pantallas anchas caben las dos completas sin bajar)
+   ====================================================================== */
+.comparaciones { display: grid; gap: var(--espacio); }
+/* Una debajo de la otra, cada una con sus 4 recuadros verticales en una fila.
+   Juntas ocupan justo el alto de la pantalla: se ven las dos completas sin bajar. */
+@media (min-width: 768px) and (min-height: 520px) {
+    /* --alto-comparaciones lo calcula inicio.js: el alto que queda visible debajo del ahorro total */
+    .comparaciones { grid-template-rows: repeat(2, minmax(0, 1fr)); height: var(--alto-comparaciones, min(calc(100dvh - 1.5rem), 46rem)); scroll-margin-top: .75rem; }
+    .comparaciones .mes-bloque { display: flex; flex-direction: column; min-height: 0; }
+    .comparaciones .mes-tarjetas { flex: 1 1 auto; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .comparaciones .mes-tarjeta { align-content: center; min-height: 0; padding-block: clamp(.4rem, 1.4vh, 1rem); }
+    .comparaciones .mes-tarjeta > i { font-size: clamp(1.5rem, 5.5vh, 3rem); }
+    .comparaciones .mes-valor { font-size: clamp(1.15rem, 4vh, 2rem); }
+    .comparaciones .mes-tarjeta .etiqueta { font-size: clamp(.6rem, 1.5vh, .74rem); }
+    .comparaciones :is(.mes-acumulado, .mes-nota) { font-size: clamp(.62rem, 1.5vh, .74rem); }
+}
+
+/* ======================================================================
+   Detalle por ejecución: la tabla se ve completa en la pantalla
+   ====================================================================== */
+/* El panel toma el alto libre (lo calcula inicio.js) y la tabla se desplaza por dentro */
+.ejec-panel-ajustado { display: flex; flex-direction: column; min-height: 0; }
+.ejec-panel-ajustado .ejec-marco { flex: 1 1 auto; min-height: 0; max-height: none; }
+.ejec-panel-ajustado .ejec-paginacion { flex: 0 0 auto; }
+/* En pantallas anchas los 8 indicadores van en una sola fila, más compactos */
+@media (min-width: 1200px) {
+    .ejec-indicadores { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .5rem; }
+    .ejec-indicador { gap: .45rem; padding: .5rem .6rem; }
+    .ejec-indicador > i { font-size: 1.05rem; }
+    .ejec-indicador strong { font-size: clamp(.85rem, .45rem + .55vw, 1.1rem); }
+    .ejec-indicador span { font-size: .66rem; }
+}
+
+/* ======================================================================
+   Detalle por iniciativa: resultado del mes, actividad diaria y últimas ejecuciones
+   (ocupan el alto que queda en el panel, sin espacios en blanco)
+   ====================================================================== */
+.iniciativa-actividad { display: grid; gap: var(--espacio); min-width: 0; }
+.iniciativa-actividad h3 { margin: 0; color: var(--midas-muted); font-size: .74rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.iniciativa-dias, .iniciativa-ultimas { display: flex; flex-direction: column; gap: .55rem; min-width: 0; min-height: 0; padding: .8rem .9rem; border: 1px solid var(--midas-border); border-radius: .7rem; background: rgba(4, 14, 26, .45); }
+.iniciativa-resultado { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .8rem; }
+.iniciativa-resultado-dato { display: grid; min-width: 0; }
+.iniciativa-resultado-dato span { overflow: hidden; color: var(--midas-muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.iniciativa-resultado-dato strong { color: #f5fbff; font-size: .95rem; font-variant-numeric: tabular-nums; }
+/* Gráfica de barras por día */
+.iniciativa-grafica { display: flex; flex: 1 1 auto; align-items: stretch; gap: 2px; min-height: 7.5rem; }
+.iniciativa-grafica > .vacio { align-self: center; margin: auto; }
+.iniciativa-dia { display: flex; flex: 1 1 0; flex-direction: column; justify-content: flex-end; gap: .2rem; min-width: 0; }
+.iniciativa-dia-barra { position: relative; flex: 1 1 auto; border-radius: 3px 3px 0 0; background: rgba(87, 136, 160, .08); }
+.iniciativa-dia-barra::after { content: ""; position: absolute; inset: auto 0 0; height: var(--alto, 0%); border-radius: 3px 3px 0 0;
+    background: linear-gradient(to top, #20c9a6 0 var(--exito, 0%), #ff7b7b var(--exito, 0%) 100%); }
+.iniciativa-dia.futuro .iniciativa-dia-barra { background: transparent; border: 1px dashed rgba(87, 136, 160, .18); border-bottom: 0; }
+.iniciativa-dia.hoy .iniciativa-dia-numero { color: var(--midas-cyan); font-weight: 700; }
+.iniciativa-dia:hover .iniciativa-dia-barra { background: rgba(0, 217, 232, .12); }
+.iniciativa-dia-numero { height: .9rem; color: var(--midas-muted); font-size: .62rem; line-height: .9rem; text-align: center; font-variant-numeric: tabular-nums; }
+.iniciativa-leyenda { display: flex; flex-wrap: wrap; gap: .3rem 1rem; color: var(--midas-muted); font-size: .68rem; }
+.iniciativa-leyenda span::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .35rem; border-radius: 2px; vertical-align: -.05rem; }
+.leyenda-exitosas::before { background: #20c9a6; }
+.leyenda-otras::before { background: #ff7b7b; }
+/* Últimas ejecuciones */
+.iniciativa-ultimas-cabeza { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.iniciativa-ultimas-cabeza a { color: #48e1ef; font-size: .74rem; text-decoration: none; }
+.iniciativa-ultimas-cabeza a:hover { text-decoration: underline; }
+.iniciativa-ultimas-lista { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.iniciativa-ultima { display: grid; grid-template-columns: minmax(0, 1fr) auto 2.2rem minmax(4.5rem, auto); align-items: center; gap: .5rem; padding: .38rem .1rem; border-bottom: 1px solid rgba(87, 136, 160, .16); font-size: .78rem; }
+.iniciativa-ultima:last-child { border-bottom: 0; }
+.iniciativa-ultima-fecha { overflow: hidden; color: #c6d9e5; text-overflow: ellipsis; white-space: nowrap; }
+.iniciativa-ultima-cantidad { color: var(--midas-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.iniciativa-ultima-ahorro { color: #4fdc8a; text-align: right; font-variant-numeric: tabular-nums; }
+.iniciativa-ultimas-lista .vacio { padding: .5rem 0; }
+
+/* Panel ancho: resultado en una fila, gráfica y últimas ejecuciones lado a lado */
+@container (min-width: 40rem) {
+    .iniciativa-resultado { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .iniciativa-actividad { grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr); }
+}
+/* Tablet y computador: el bloque toma el alto libre del panel y la lista se desplaza por dentro */
+@media (min-width: 768px) {
+    #vista-resultados .iniciativa-detalle { display: flex; flex-direction: column; }
+    #vista-resultados .iniciativa-actividad { flex: 1 1 auto; min-height: 15rem; }
+    #vista-resultados .iniciativa-ultimas { max-height: 100%; }
+}
+@container (min-width: 40rem) {
+    .iniciativa-ultimas { position: relative; }
+    .iniciativa-ultimas-lista { position: absolute; inset: 2.4rem .9rem .8rem; }
+}
+/* Tema claro */
+html[data-tema="claro"] :is(.iniciativa-dias, .iniciativa-ultimas) { background: #ffffff; }
+html[data-tema="claro"] .iniciativa-resultado-dato strong { color: #0b2236; }
+html[data-tema="claro"] .iniciativa-ultima-fecha { color: #24405a; }
+html[data-tema="claro"] .iniciativa-ultima-ahorro { color: var(--midas-verde, #12844a); }
+
+/* Detalle por iniciativa ajustado a la pantalla: lista y detalle se desplazan por dentro */
+.iniciativas-cuerpo-ajustado { min-height: 0; }
+.iniciativas-cuerpo-ajustado > .iniciativas-lista,
+.iniciativas-cuerpo-ajustado > .iniciativa-detalle { min-height: 0; max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.iniciativas-cuerpo-ajustado > .iniciativa-detalle > * { flex-shrink: 0; }
+#vista-resultados .iniciativas-cuerpo-ajustado .iniciativa-actividad { flex-shrink: 1; }
+/* Otras métricas en recuadros pequeños, uno al lado del otro */
+@container (min-width: 40rem) {
+    .iniciativa-resto .resumen-resultados-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; }
+    .iniciativa-resto .resumen-resultado-fila { grid-template-columns: minmax(0, 1fr); gap: .1rem; padding: .5rem .7rem; border: 1px solid var(--midas-border); border-radius: .6rem; }
+    .iniciativa-resto .resumen-resultado-fila:first-child { border-top: 1px solid var(--midas-border); }
+    .iniciativa-resto .resumen-resultado-nombre { color: var(--midas-muted); font-size: .72rem; }
+    .iniciativa-resto .resumen-resultado-fila strong { text-align: left !important; font-size: 1rem; }
+}
+/* Pantallas bajas (laptop): todo más compacto para que quepa sin bajar */
+@media (min-width: 768px) and (max-height: 820px) {
+    #vista-resultados .iniciativa-detalle { gap: .6rem; padding: .8rem 1rem; }
+    #vista-resultados .iniciativa-cabecera h2 { font-size: 1.05rem; }
+    #vista-resultados .iniciativa-cifras { gap: .5rem; }
+    #vista-resultados .iniciativa-cifras .proyecto-destacado { padding: .5rem .8rem; }
+    #vista-resultados .iniciativa-cifras .proyecto-destacado strong { font-size: 1.3rem; }
+    #vista-resultados .iniciativa-cifras .proyecto-rapido { padding: .45rem .6rem; }
+    #vista-resultados .iniciativa-mes { gap: .3rem; }
+    #vista-resultados .iniciativa-actividad { min-height: 13rem; }
+    #vista-resultados :is(.iniciativa-dias, .iniciativa-ultimas) { gap: .4rem; padding: .6rem .75rem; }
+    #vista-resultados .iniciativa-grafica { min-height: 5rem; }
+    #vista-resultados .iniciativa-resto .resumen-resultado-fila { padding: .35rem .6rem; }
+}
+/* Destacado y datos del mes en una sola fila cuando el panel es ancho y la pantalla baja */
+@media (min-width: 768px) and (max-height: 820px) {
+    @container (min-width: 40rem) {
+        .iniciativa-cifras { grid-template-columns: minmax(10rem, .8fr) minmax(0, 3fr); align-items: end; }
+        .iniciativa-cifras .proyecto-destacado { align-self: stretch; }
+        .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .iniciativa-mes .proyecto-rapidos > * { grid-column: auto !important; }
+    }
+}
+.iniciativa-resultado-dato strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Panel angosto (tablet vertical, celular): los bloques van uno debajo del otro con su alto natural */
+@container (max-width: 39.99rem) {
+    #vista-resultados .iniciativa-actividad { flex: 0 0 auto !important; min-height: 0 !important; }
+    .iniciativa-grafica { min-height: 7rem; }
+    .iniciativa-ultimas-lista { max-height: 22rem; }
+}
+/* Números de los días en una línea, centrados aunque la columna sea angosta */
+.iniciativa-dia-numero { display: flex; justify-content: center; overflow: visible; white-space: nowrap; }
+@container (max-width: 30rem) {
+    .iniciativa-dia-numero { font-size: .56rem; }
+}
+/* Totales acumulados (5 recuadros) en tablet: 3 arriba y 2 abajo, sin hueco */
+@media (min-width: 576px) and (max-width: 1199.98px) {
+    .indicadores:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .indicadores:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+    .indicadores:has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
+}
+/* Escala de las gráficas de barras: cada número en una línea (no "3 / 0 / k" en el borde) */
+.grafica-escala span { white-space: nowrap; }
+.grafica-escala span:last-child { transform: translateX(-100%); }
+/* Detalle global: notas al pie de las dos comparaciones a la misma altura */
+.comparaciones .mes-pie { margin-top: .4rem; }
+/* El contenido de cada recuadro se ajusta a su alto y ancho: nada queda cortado y las cifras van en una línea */
+@media (min-width: 768px) and (min-height: 520px) {
+    .comparaciones .mes-tarjeta { container-type: size; gap: min(.3rem, 2.5cqh); padding: min(1rem, 6cqh) .6rem; overflow: hidden; }
+    .comparaciones .mes-tarjeta > i { font-size: min(clamp(1.15rem, 22cqh, 3rem), 16cqi); line-height: 1; }
+    .comparaciones .mes-tarjeta .etiqueta { font-size: min(clamp(.62rem, 9cqh, .74rem), 5.4cqi); }
+    .comparaciones .mes-valor { font-size: min(clamp(1.15rem, 19cqh, 2rem), 10.5cqi); white-space: nowrap; line-height: 1.1; }
+    .comparaciones :is(.mes-acumulado, .mes-nota) { font-size: min(clamp(.62rem, 8.5cqh, .74rem), 5.4cqi); line-height: 1.2; }
+}
+/* Pantallas bajas: el ahorro total ocupa menos alto para dejar sitio a las comparaciones */
+@media (min-width: 768px) and (max-height: 820px) {
+    .ahorro-heroe { gap: .35rem; padding-block: .6rem .5rem; }
+    .ahorro-titulo { font-size: clamp(1.1rem, 3.2vh, 1.7rem); }
+    .ahorro-total { padding-block: .15rem; font-size: clamp(1.6rem, 6vh, 2.6rem); }
+    .ahorro-notas { font-size: .68rem; }
+    .ritmo { padding: .35rem .7rem; }
+    .ritmo > i { font-size: 1.25rem; }
+    .ahorro-pie { margin: 0; font-size: .66rem; }
+    .comparaciones .mes-bloque { padding-block: .45rem .5rem; }
+    .comparaciones .mes-encabezado { min-height: 0; margin-bottom: .4rem; padding-bottom: .3rem; }
+    .comparaciones .mes-encabezado h2 { font-size: 1.05rem; }
+    .comparaciones .mes-selector .form-select { padding-block: .15rem; }
+    .comparaciones .mes-pie { margin-top: .3rem; font-size: .66rem; }
+    .comparaciones .mes-tarjetas { gap: .5rem; }
+}
+
+/* Selectores de año y mes: una sola cápsula con el ícono dentro, como los selectores de arriba del dashboard */
+.mes-selector { gap: .45rem; padding: .2rem .3rem .2rem .7rem; border: 1px solid rgba(0, 217, 232, .35); border-radius: 999px;
+    background: linear-gradient(145deg, #0d2235, #071522); box-shadow: 0 0 .9rem rgba(0, 217, 232, .08); transition: border-color .15s, box-shadow .15s; }
+.mes-selector:hover { border-color: rgba(0, 217, 232, .6); }
+.mes-selector:focus-within { border-color: var(--midas-cyan); box-shadow: 0 0 0 .2rem rgba(0, 217, 232, .18); }
+.mes-selector > i { font-size: .95rem; }
+.mes-selector .form-select, .comparaciones .mes-selector .form-select { min-height: 0; padding: .2rem 1.9rem .2rem .1rem; border: 0; background-color: transparent; color: #e8f6fb;
+    font-size: .82rem; font-weight: 600; box-shadow: none; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2300d9e8' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+    background-position: right .55rem center; background-size: .7rem; }
+.mes-selector .form-select:focus { box-shadow: none; }
+.mes-selector .form-select option { background: #0a1b2b; color: #e8f6fb; font-weight: 400; }
+html[data-tema="claro"] .mes-selector { border-color: rgba(0, 150, 170, .4); background: #ffffff; box-shadow: none; }
+html[data-tema="claro"] .mes-selector .form-select { background-color: transparent; color: var(--midas-titulo, #0b2236); }
+html[data-tema="claro"] .mes-selector .form-select option { background: #ffffff; color: #0b2236; }
+.mes-selector .form-select, .comparaciones .mes-selector .form-select { text-transform: none; }
+.mes-encabezado, .comparaciones .mes-encabezado { min-height: 2.35rem; }
+
+/* ======================================================================
+   Panel de administración en pantallas bajas (laptop, p. ej. 1328 × 636):
+   todo más compacto para ver cada sección completa sin bajar
+   ====================================================================== */
+@media (min-width: 768px) and (max-height: 820px) {
+    .panel-cabecera { padding-top: .6rem !important; }
+    main.overflow-x-auto { padding-top: .7rem !important; padding-bottom: .7rem !important; }
+    #encabezadoSeccion { margin-bottom: .55rem !important; }
+    #tituloSeccion { font-size: 1.3rem; }
+    #subtituloSeccion { font-size: .82rem; }
+    .vista-admin .admin-indicadores { gap: .6rem; margin-bottom: .6rem; }
+    .vista-admin .admin-indicador { gap: .65rem; padding: .45rem .8rem; }
+    .vista-admin .admin-indicador .aro { width: 2rem; height: 2rem; font-size: .95rem; }
+    .vista-admin .admin-cifra { font-size: 1.15rem; line-height: 1.15; }
+    .vista-admin .admin-encabezado { gap: .5rem 1rem; padding: .55rem 1rem; }
+    .vista-admin .admin-titulo .aro { width: 2.1rem; height: 2.1rem; font-size: 1rem; }
+    .vista-admin .admin-titulo h2 { font-size: .88rem; }
+    .vista-admin .admin-encabezado .nota { font-size: .72rem; line-height: 1.3; }
+    .vista-admin .admin-encabezado .admin-boton { padding-block: .35rem; }
+    .vista-admin .admin-subtitulo { margin: 0; padding-block: .4rem; }
+    .vista-admin .table thead th { padding-block: .4rem; }
+    .vista-admin .table tbody td { padding-block: .32rem; }
+    .vista-admin .table tbody td .btn { padding-block: .15rem; }
+}
+@media (min-width: 1200px) and (max-height: 820px) {
+    /* Fecha y autor en una sola línea: filas más bajas */
+    .vista-admin .admin-doble { display: block; white-space: nowrap; }
+    .vista-admin .admin-doble small { display: inline; margin-left: .35rem; }
+    .vista-admin .admin-doble small::before { content: "· "; }
+    .vista-admin .table tbody td { padding-block: .28rem; }
+}
+@media (min-width: 768px) and (max-height: 820px) {
+    /* Barra superior y título del panel más bajos */
+    .vista-admin .admin-panel { margin-bottom: .3rem; }
+}
+/* Recuadro principal del panel ajustado al alto de la pantalla (lo calcula admin/panel.js) */
+.admin-panel-ajustado { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.admin-panel-ajustado > * { flex-shrink: 0; }
+.admin-panel-ajustado > .admin-encabezado { position: sticky; top: 0; z-index: 3; background: inherit; background-color: #08192a; }
+html[data-tema="claro"] .admin-panel-ajustado > .admin-encabezado { background-color: #ffffff; }
+/* Compactación por niveles del panel (la elige admin/panel.js según el alto de la ventana) */
+@media (min-width: 768px) {
+    body.admin-denso .vista-admin .admin-encabezado .nota { display: none; }
+    body.admin-denso .vista-admin .admin-encabezado { padding-block: .4rem; }
+    body.admin-denso .vista-admin .admin-subtitulo { padding-block: .25rem; }
+    body.admin-denso .vista-admin .table thead th { padding-block: .25rem; }
+    body.admin-denso .vista-admin .table tbody td { padding-block: .18rem; }
+    body.admin-denso .vista-admin .admin-doble { display: block; white-space: nowrap; }
+    body.admin-denso .vista-admin .admin-doble small { display: inline; margin-left: .35rem; }
+    body.admin-denso .vista-admin .admin-doble small::before { content: "· "; }
+    body.admin-denso-2 #subtituloSeccion { display: none; }
+    body.admin-denso-2 .vista-admin .admin-indicador { padding-block: .3rem; }
+    body.admin-denso-2 .vista-admin .admin-indicador .aro { display: none; }
+    body.admin-denso-2 .vista-admin .admin-indicador .nota { display: none; }
+    body.admin-denso-2 .panel-cabecera .text-body-secondary, body.admin-denso-2 .panel-cabecera p { display: none; }
+    body.admin-denso-3 .panel-cabecera { display: none; }
+    body.admin-denso-3 main.overflow-x-auto { padding-top: .5rem !important; }
+    body.admin-denso-4 .vista-admin .admin-indicadores { display: none; }
+}
+/* Subtítulos Activas / Desactivadas con aire suficiente aunque el panel esté compacto */
+@media (min-width: 768px) {
+    .vista-admin .admin-subtitulo, body.admin-denso .vista-admin .admin-subtitulo { padding-block: .5rem; border-top: 1px solid rgba(87, 136, 160, .14); }
+    .vista-admin .admin-encabezado + .admin-subtitulo { border-top: 0; }
+}
+/* Recuadro con tabla larga: la tabla se desplaza por dentro y la paginación queda siempre visible */
+.admin-panel-desplaza:has(> .table-responsive) { overflow: hidden; }
+.admin-panel-desplaza > .table-responsive { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.admin-panel-desplaza > .table-responsive thead th { position: sticky; top: 0; z-index: 2; background-color: #0a1c2d; }
+html[data-tema="claro"] .admin-panel-desplaza > .table-responsive thead th { background-color: #eef3f7; }
+.admin-panel-desplaza > .paginacion { flex-shrink: 0; border-top: 1px solid rgba(87, 136, 160, .2); }
+/* Paginación: "Página [1] de 16" en una línea y bien alineada */
+.paginacion-controles { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: .4rem; }
+.paginacion-controles label { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: .4rem; margin: 0; white-space: nowrap; }
+.paginacion-controles label .form-control { width: 3.4rem; min-width: 3.4rem; height: 2rem; padding: .15rem .3rem; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.paginacion-controles label .form-control::-webkit-outer-spin-button,
+.paginacion-controles label .form-control::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
+.paginacion-controles label span { display: inline; white-space: nowrap; }
+/* Columna Nº: los números de 2 y 3 cifras en una sola línea (no partidos en vertical) */
+@media (min-width: 1200px) {
+    .vista-admin .table > thead > tr > th:first-child,
+    .vista-admin .table > tbody > tr > td:first-child { width: 3.2rem; min-width: 3.2rem; padding-right: .5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .vista-admin .table > thead > tr > th:first-child { width: 3.2rem; min-width: 3.2rem; }
+}
+
+/* Métricas activas compactas (pantallas bajas): cada fila en dos líneas como máximo; el texto completo aparece al pasar el mouse */
+@media (min-width: 1200px) {
+    body.admin-denso #panel-metricas .metrica-detalle { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+    body.admin-denso #panel-metricas td[data-etiqueta="Proyecto"] { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body.admin-denso #panel-metricas td[data-etiqueta="Ecuación"] code { display: block; max-width: 17rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body.admin-denso #panel-metricas .metrica-formato { display: none; }
+    body.admin-denso #panel-metricas td[data-etiqueta="Creada por"] { white-space: nowrap; }
+}
+/* Con el recuadro ajustado, el margen de abajo coincide con el que deja el ajuste (sin barra de desplazamiento) */
+@media (min-width: 768px) { main.overflow-x-auto:has(.admin-panel-ajustado) { padding-bottom: 10px !important; } }
+/* Flechas de la paginación: tamaño fijo y legible, sin encogerse ni recortarse */
+.paginacion-controles .boton-icono { width: 2rem; min-width: 30px; height: 2rem; min-height: 30px; flex: 0 0 auto; font-size: .85rem; line-height: 1; overflow: visible; }
+.paginacion { flex-shrink: 0; }
+/* Logs del sistema: cada registro en pocas líneas; el texto completo aparece al pasar el mouse */
+@media (min-width: 768px) {
+    #panelLogs .log-mensaje { min-width: 14rem; }
+    #panelLogs .log-mensaje, #panelLogs .log-detalle { display: table-cell; }
+    #panelLogs .log-detalle { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* Logs del sistema con filas del mismo alto que Actividad administrativa: el mensaje también en una línea */
+@media (min-width: 768px) {
+    #panelLogs .log-mensaje { max-width: 30rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark" data-required-permiso="usuarios.gestionar roles.editar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="../js/tema.js?v=20261203-tema2"></script>
+    <script>
+        document.documentElement.style.visibility = "hidden";
+    </script>
+    <script src="../js/config.js?v=20261215-servidor"></script>
+    <script src="../js/auth/guard.js?v=20261215-permisos"></script>
+    <script src="../js/permisos.js?v=20261215-permisos"></script>
+    <title>MIDAS · Usuarios</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=20261130-logo">
+    <link href="../css/buttons.css" rel="stylesheet">
+    <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
+    <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
+    <link href="../css/admin.css?v=20261215-usuarios" rel="stylesheet">
+    <link href="../css/usuarios.css?v=20261215-permisos-sin-desplazar" rel="stylesheet">
+    <link href="../css/tema-claro.css?v=20261215-usuarios" rel="stylesheet">
+    <link href="../css/responsivo.css?v=20261215-usuarios" rel="stylesheet">
+    <link href="../css/barras.css?v=20261215-barras3" rel="stylesheet">
+    <script src="../js/barras.js?v=20261215-barras3"></script>
+</head>
+<body>
+    <nav class="navbar bg-body border-bottom border-secondary-subtle px-3 px-lg-4 py-3">
+        <div class="d-flex align-items-center gap-3">
+            <a href="panel.html" class="navbar-brand mb-0 me-0"><img class="marca-midas" src="../assets/midas-horizontal.svg?v=20261203-logo2" alt="MIDAS" width="159" height="32"></a>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a id="btnVolver" href="panel.html" class="btn boton-barra"><i class="bi bi-arrow-left" aria-hidden="true"></i><span id="btnVolverTexto">Volver al panel</span></a>
+        </div>
+    </nav>
+
+    <main class="container-fluid vista-admin vista-usuarios active px-3 px-lg-4 py-4">
+        <header class="usuarios-cabecera">
+            <span class="aro" aria-hidden="true"><i class="bi bi-people"></i></span>
+            <div>
+                <h1>Usuarios</h1>
+                <div class="nota">Cuentas del equipo, solicitudes de acceso y lo que puede hacer cada rol.</div>
+            </div>
+        </header>
+
+        <div class="pestanas" role="tablist" aria-label="Secciones de usuarios">
+            <button id="tabCuentas" class="btn" type="button" role="tab" aria-selected="true" aria-controls="seccionCuentas" data-permiso="usuarios.gestionar"><i class="bi bi-person-lines-fill me-2" aria-hidden="true"></i>Cuentas <span id="contadorPendientes" class="badge text-bg-warning ms-1" hidden></span></button>
+            <button id="tabRoles" class="btn" type="button" role="tab" aria-selected="false" aria-controls="seccionRoles"><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Roles y permisos</button>
+        </div>
+
+        <!-- ===== CUENTAS ===== -->
+        <section id="seccionCuentas" class="usuarios-seccion" role="tabpanel" aria-labelledby="tabCuentas" data-permiso="usuarios.gestionar">
+            <div class="admin-indicadores" role="group" aria-label="Resumen de cuentas">
+                <article class="panel admin-indicador"><span class="aro" aria-hidden="true"><i class="bi bi-people"></i></span><div><div class="etiqueta">Cuentas</div><div id="usuariosTotal" class="admin-cifra">—</div><div class="nota">Registradas en MIDAS</div></div></article>
+                <article class="panel admin-indicador"><span class="aro aro-verde" aria-hidden="true"><i class="bi bi-person-check"></i></span><div><div class="etiqueta">Activas</div><div id="usuariosActivos" class="admin-cifra">—</div><div class="nota">Pueden ingresar</div></div></article>
+                <article class="panel admin-indicador"><span class="aro aro-dorado" aria-hidden="true"><i class="bi bi-person-exclamation"></i></span><div><div class="etiqueta">Pendientes</div><div id="usuariosPendientes" class="admin-cifra">—</div><div class="nota">Esperan aprobación</div></div></article>
+                <article class="panel admin-indicador"><span class="aro aro-gris" aria-hidden="true"><i class="bi bi-person-dash"></i></span><div><div class="etiqueta">Desactivadas</div><div id="usuariosDesactivados" class="admin-cifra">—</div><div class="nota">Sin acceso</div></div></article>
+            </div>
+
+            <div id="usuariosDistribucion" class="usuarios-distribucion">
+                <!-- Lista de cuentas -->
+                <section class="panel admin-panel usuarios-lista" aria-labelledby="tituloUsuarios">
+                    <div class="admin-encabezado">
+                        <div class="admin-titulo">
+                            <span class="aro" aria-hidden="true"><i class="bi bi-people"></i></span>
+                            <div>
+                                <h2 id="tituloUsuarios">Gestión de usuarios</h2>
+                                <div class="nota">Elige una cuenta para ver y cambiar sus datos, su rol y su estado.</div>
+                            </div>
+                        </div>
+                        <button id="btnNuevoUsuario" type="button" class="btn admin-boton"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Crear usuario</button>
+                    </div>
+                    <div class="usuarios-filtros">
+                        <div class="campo-icono"><i class="bi bi-search" aria-hidden="true"></i>
+                            <input id="buscarUsuario" type="search" class="form-control" placeholder="Buscar por nombre, correo o rol" aria-label="Buscar usuario">
+                        </div>
+                        <div class="campo-icono"><i class="bi bi-funnel" aria-hidden="true"></i>
+                            <select id="filtroEstadoUsuario" class="form-select" aria-label="Filtrar por estado">
+                                <option value="todos">Todos los estados</option>
+                                <option value="activo">Activos</option>
+                                <option value="pendiente">Pendientes</option>
+                                <option value="desactivado">Desactivados</option>
+                            </select>
+                        </div>
+                        <div class="campo-icono"><i class="bi bi-shield" aria-hidden="true"></i>
+                            <select id="filtroRolUsuario" class="form-select" aria-label="Filtrar por rol">
+                                <option value="todos">Todos los roles</option>
+                                <option value="admin_super">Admin Super</option>
+                                <option value="admin">Admin</option>
+                                <option value="usuario">Usuario</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 usuarios-tabla">
+                            <thead>
+                                <tr><th>Cuenta</th><th>Rol</th><th>Estado</th><th class="text-end"><span class="visually-hidden">Acciones</span></th></tr>
+                            </thead>
+                            <tbody id="tablaUsuarios">
+                                <tr><td colspan="4" class="text-body-secondary py-4 text-center">Cargando cuentas…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- Editor de la cuenta: panel que entra por la derecha, a toda la altura de la pantalla (sin modal de Bootstrap) -->
+                <div id="fondoEditorUsuario" class="usuario-editor-fondo" hidden></div>
+                <aside id="editorUsuario" class="panel usuario-editor" hidden role="dialog" aria-modal="true" aria-labelledby="tituloEditorUsuario">
+                    <form id="formUsuario" novalidate>
+                        <header class="usuario-editor-cabecera">
+                            <span id="editorAvatar" class="usuario-avatar usuario-avatar-grande" aria-hidden="true"><i class="bi bi-person-plus"></i></span>
+                            <div class="usuario-editor-titulos">
+                                <h2 id="tituloEditorUsuario">Crear usuario</h2>
+                                <div id="subtituloEditorUsuario" class="nota">La cuenta queda activa al crearla.</div>
+                                <span id="editorEstado" class="usuario-estado" hidden></span>
+                            </div>
+                            <button type="button" id="btnCerrarEditor" class="boton-icono" aria-label="Cerrar el editor" title="Cerrar"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                        </header>
+
+                        <div class="usuario-editor-cuerpo">
+                            <fieldset class="usuario-bloque">
+                                <legend><span class="usuario-paso">1</span>Datos de la cuenta</legend>
+                                <div class="usuario-campos">
+                                    <div>
+                                        <label class="form-label" for="usNombre">Nombre completo</label>
+                                        <div class="campo-icono"><i class="bi bi-person" aria-hidden="true"></i>
+                                            <input id="usNombre" type="text" class="form-control" maxlength="100" autocomplete="off" placeholder="Nombre del usuario" required></div>
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="usEmail">Correo corporativo</label>
+                                        <div class="campo-icono"><i class="bi bi-envelope" aria-hidden="true"></i>
+                                            <input id="usEmail" type="email" class="form-control" maxlength="150" autocomplete="off" placeholder="usuario@sonda.com" required></div>
+                                    </div>
+                                </div>
+                            </fieldset>
+
+                            <fieldset class="usuario-bloque">
+                                <legend><span class="usuario-paso">2</span>Rol de la cuenta</legend>
+                                <div id="opcionesRol" class="rol-opciones" role="radiogroup" aria-label="Rol de la cuenta"></div>
+                                <div id="avisoRolBloqueado" class="usuario-propio-aviso" hidden></div>
+                                <details id="vistaPermisosRol" class="rol-vista-permisos" open>
+                                    <summary><i class="bi bi-list-check" aria-hidden="true"></i><span id="resumenPermisosRol">Lo que podrá hacer</span></summary>
+                                    <ul id="listaPermisosRol" class="rol-permisos-lista"></ul>
+                                    <div class="nota rol-vista-nota"><i class="bi bi-info-circle" aria-hidden="true"></i>Los permisos de cada rol se cambian en la pestaña <button type="button" class="enlace-boton" data-ir-roles>Roles y permisos</button>.</div>
+                                </details>
+                            </fieldset>
+
+                            <fieldset class="usuario-bloque">
+                                <legend><span class="usuario-paso">3</span>Contraseña <span id="etiquetaPasswordOpcional" class="nota fw-normal"></span></legend>
+                                <div class="campo-icono campo-clave"><i class="bi bi-key" aria-hidden="true"></i>
+                                    <input id="usPassword" type="password" class="form-control" autocomplete="new-password" placeholder="Escribe una contraseña segura" aria-describedby="ayudaPassword">
+                                    <button type="button" id="btnVerClave" class="boton-icono" aria-label="Mostrar contraseña" title="Mostrar"><i class="bi bi-eye" aria-hidden="true"></i></button>
+                                </div>
+                                <div class="usuario-seguridad-nota"><i class="bi bi-shield-check" aria-hidden="true"></i><span id="ayudaPassword">Mínimo 8 caracteres.</span></div>
+                            </fieldset>
+
+                            <section id="zonaEstadoCuenta" class="usuario-bloque usuario-zona" hidden aria-labelledby="tituloZonaCuenta">
+                                <h3 id="tituloZonaCuenta"><i class="bi bi-toggles" aria-hidden="true"></i>Estado de la cuenta</h3>
+                                <p id="textoZonaCuenta" class="nota"></p>
+                                <div id="accionesCuenta" class="usuario-zona-acciones"></div>
+                                <div id="confirmacionCuenta" class="usuario-confirmacion" hidden role="alert">
+                                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                    <span id="textoConfirmacion"></span>
+                                    <div class="usuario-confirmacion-botones">
+                                        <button type="button" id="btnNoConfirmar" class="btn admin-boton-secundario btn-sm">Cancelar</button>
+                                        <button type="button" id="btnSiConfirmar" class="btn admin-boton admin-boton-peligro btn-sm">Confirmar</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+
+                        <footer class="usuario-editor-pie">
+                            <button type="button" id="btnCancelarUsuario" class="btn admin-boton-secundario">Cancelar</button>
+                            <button type="submit" id="btnGuardarUsuario" class="btn admin-boton"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Crear usuario</button>
+                        </footer>
+                    </form>
+                </aside>
+            </div>
+        </section>
+
+        <!-- ===== ROLES Y PERMISOS ===== -->
+        <section id="seccionRoles" class="usuarios-seccion" role="tabpanel" aria-labelledby="tabRoles" hidden>
+            <div class="permisos-aviso">
+                <i class="bi bi-info-circle" aria-hidden="true"></i>
+                <div>
+                    Marca lo que puede hacer cada rol y pulsa <strong>Guardar cambios</strong>: se aplica en el servidor y en las sesiones abiertas en menos de un minuto.
+                    <strong>Admin Super</strong> siempre lo tiene todo; <i class="bi bi-lock-fill" aria-hidden="true"></i> marca lo que no se puede cambiar.
+                    <span id="avisoSoloLectura" hidden><strong>Solo lectura:</strong> tu rol puede consultar los permisos, pero no cambiarlos.</span>
+                </div>
+            </div>
+
+            <section class="panel admin-panel permisos-panel" aria-label="Permisos por rol">
+                <div class="permisos-herramientas">
+                    <div class="campo-icono"><i class="bi bi-search" aria-hidden="true"></i>
+                        <input id="buscarPermiso" type="search" class="form-control" placeholder="Buscar módulo o permiso" aria-label="Buscar permiso">
+                    </div>
+                    <div class="permisos-leyenda" aria-hidden="true">
+                        <span><span class="permiso-muestra marcado"></span>Permitido</span>
+                        <span><span class="permiso-muestra"></span>Sin permiso</span>
+                        <span><i class="bi bi-lock-fill"></i>Fijo</span>
+                        <span><span class="permiso-muestra cambiado"></span>Cambio sin guardar</span>
+                    </div>
+                    <button type="button" id="btnRestablecerPermisos" class="btn admin-boton-secundario btn-sm" hidden><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Volver a los valores de fábrica</button>
+                </div>
+                <div class="table-responsive permisos-contenedor">
+                    <table class="table align-middle mb-0 permisos-tabla">
+                        <thead id="cabeceraPermisos"></thead>
+                        <tbody id="tablaPermisos">
+                            <tr><td colspan="5" class="text-body-secondary py-4 text-center">Cargando permisos…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div id="barraCambiosPermisos" class="permisos-barra" hidden role="status">
+                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                <span id="textoCambiosPermisos">Cambios sin guardar</span>
+                <button type="button" id="btnDescartarPermisos" class="btn admin-boton-secundario btn-sm">Descartar</button>
+                <button type="button" id="btnGuardarPermisos" class="btn admin-boton btn-sm"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Guardar cambios</button>
+            </div>
+        </section>
+    </main>
+
+    <script src="../js/toast.js"></script>
+    <script src="../js/admin/usuarios.js?v=20261215-permisos-sin-desplazar"></script>
+</body>
+</html>

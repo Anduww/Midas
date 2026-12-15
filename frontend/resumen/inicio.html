@@ -8,7 +8,8 @@
         document.documentElement.style.visibility = "hidden";
     </script>
     <script src="../js/config.js?v=20261215-servidor"></script>
-    <script src="../js/auth/guard.js?v=20261203-sesion"></script>
+    <script src="../js/auth/guard.js?v=20261215-permisos"></script>
+    <script src="../js/permisos.js?v=20261215-permisos"></script>
     <title>MIDAS · Resumen</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -16,15 +17,17 @@
     <link href="../css/buttons.css" rel="stylesheet">
     <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
     <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
-    <link href="../css/resumen.css?v=20261208-datos" rel="stylesheet">
+    <link href="../css/resumen.css?v=20261215-ahorro-verde" rel="stylesheet">
     <script>
         if (sessionStorage.getItem("midas.transicionInicio") === "1") {
             document.documentElement.classList.add("transicion-entrada");
             sessionStorage.removeItem("midas.transicionInicio");
         }
     </script>
-    <link href="../css/tema-claro.css?v=20261208-datos" rel="stylesheet">
-    <link href="../css/responsivo.css?v=20261215-anual" rel="stylesheet">
+    <link href="../css/tema-claro.css?v=20261215-ahorro-verde" rel="stylesheet">
+    <link href="../css/responsivo.css?v=20261215-selectores2" rel="stylesheet">
+    <link href="../css/barras.css?v=20261215-barras3" rel="stylesheet">
+    <script src="../js/barras.js?v=20261215-barras3"></script>
 </head>
 <body>
     <div class="transicion-sonda" role="status" aria-live="polite">
@@ -85,7 +88,7 @@
                                 <p class="panel-tasas-base"><i class="bi bi-coin" aria-hidden="true"></i><span id="textoMonedaBase"></span></p>
                                 <div id="listaMonedas" class="panel-tasas-lista" role="listbox" data-i18n-aria="moneda" aria-label="Moneda"></div>
                                 <a href="tipos-cambio.html" id="btnEditarTasas" class="panel-tasas-accion" hidden>
-                                    <i class="bi bi-pencil-square" aria-hidden="true"></i><span data-i18n="editarTasas">Editar tipos de cambio</span><i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
+                                    <i class="bi bi-currency-exchange" aria-hidden="true"></i><span data-i18n="verTasas">Ver tipos de cambio</span><i class="bi bi-chevron-right ms-auto" aria-hidden="true"></i>
                                 </a>
                                 <p id="notaSoloAdmin" class="nota panel-tasas-nota" data-i18n="ayudaMonedasVer" hidden></p>
                             </div>
@@ -137,6 +140,7 @@
                     <p class="nota ahorro-pie"><span data-i18n="notaRitmos"></span> <span id="notaTasaCambio"></span></p>
                 </section>
 
+                <div class="comparaciones">
                 <section id="bloqueAnio" class="panel mes-bloque anio-bloque" aria-labelledby="tituloAnio">
                     <div class="mes-encabezado">
                         <h2 id="tituloAnio">—</h2>
@@ -171,6 +175,7 @@
                     </div>
                     <p id="estadoMes" class="nota mes-pie"></p>
                 </section>
+                </div>
 
                 <h2 class="seccion-titulo" data-i18n="tituloAcumulados">Totales acumulados</h2>
                 <div class="indicadores" role="group" data-i18n-aria="indicadoresAria" aria-label="Indicadores totales de todos los proyectos">
@@ -294,7 +299,7 @@
         </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../js/resumen/idiomas.js?v=20261215-anual"></script>
-    <script src="../js/resumen/inicio.js?v=20261215-anual"></script>
+    <script src="../js/resumen/idiomas.js?v=20261215-pantalla6"></script>
+    <script src="../js/resumen/inicio.js?v=20261215-comparaciones5"></script>
 </body>
 </html>

@@ -9,8 +9,9 @@ let salidaEnCurso = false;
 let temporizadorTransicionAdmin;
 let transicionAdminTiempoCumplido = !transicionAdmin;
 
-const esSuper = usuario.rol === "admin_super";
-const puedeAgregar = usuario.rol === "admin_super" || usuario.rol === "admin";
+// Lo que se muestra depende de los permisos del rol (Usuarios > Roles y permisos); el servidor los vuelve a revisar
+const puede = (...claves) => puedeMidas(...claves);
+const puedeVerPanel = puede("panel.ver");
 const ETIQUETA_ROL = { admin_super: "Admin Super", admin: "Admin", usuario: "Usuario" };
 
 // 1. Sin sesión, de vuelta al login
@@ -173,7 +174,7 @@ function fecha(valor) {
 }
 
 // Dibuja una tabla: "columnas" son funciones que reciben la fila y devuelven el contenido
-function pintarTabla(idCuerpo, filas, columnas, acciones, hayAcciones = esSuper) {
+function pintarTabla(idCuerpo, filas, columnas, acciones, hayAcciones = true) {
     const cuerpo = document.getElementById(idCuerpo);
     cuerpo.replaceChildren();
 
@@ -251,9 +252,8 @@ document.getElementById("btnSalir").addEventListener("click", () => {
     mostrarTransicionSalidaAdmin("Cerrando sesión", "Hasta pronto", irAlLogin);
 });
 
-if (!esSuper) document.querySelectorAll(".solo-super").forEach(el => el.remove());
-if (!puedeAgregar) document.querySelectorAll(".solo-agregar").forEach(el => el.remove());
-if (usuario.rol === "usuario") {
+aplicarPermisosMidas();
+if (!puedeVerPanel) {
     document.getElementById("navAdministracion").hidden = true;
     document.getElementById("encabezadoSeccion").hidden = true;
     document.getElementById("contenidoAdministracion").hidden = true;
@@ -444,19 +444,20 @@ function pintarVariables() {
         v => celdaUsadaPor(v),
         v => v.modificado_por
     ];
-    // Editar y eliminar solo si ninguna métrica enviada la usó; activar y desactivar siempre
-    const editar = v => v.en_uso ? [] : [boton("Editar", "btn-outline-light", () => abrirVariable(v))];
+    // Editar y eliminar solo si ninguna métrica enviada la usó; activar y desactivar siempre (cada uno con su permiso)
+    const editar = v => v.en_uso || !puede("variables.editar") ? [] : [boton("Editar", "btn-outline-light", () => abrirVariable(v))];
+    const hayAcciones = puede("variables.editar", "variables.estado", "variables.eliminar");
 
     pintarTabla("tablaVarActivas", datos.filter(v => v.habilitada), columnas, v => [
         ...editar(v),
-        boton("Desactivar", "btn-outline-danger", () => desactivarVariable(v))
-    ]);
+        ...(puede("variables.estado") ? [boton("Desactivar", "btn-outline-danger", () => desactivarVariable(v))] : [])
+    ], hayAcciones);
 
     pintarTabla("tablaVarInactivas", datos.filter(v => !v.habilitada), columnas, v => [
         ...editar(v),
-        boton("Reactivar", "btn-outline-success", () => cambiarEstado("variables", v, true)),
-        ...(v.en_uso ? [] : [boton("Eliminar", "btn-danger", () => eliminar("variables", v))])
-    ]);
+        ...(puede("variables.estado") ? [boton("Reactivar", "btn-outline-success", () => cambiarEstado("variables", v, true))] : []),
+        ...(v.en_uso || !puede("variables.eliminar") ? [] : [boton("Eliminar", "btn-danger", () => eliminar("variables", v))])
+    ], hayAcciones);
 }
 
 const catalogosPrismaPorProyecto = new Map();
@@ -606,7 +607,8 @@ let metricasDatos = [];
 let gruposGlobales = [];
 let gruposGlobalesCargados = false;
 let editandoGrupoGlobalId = null;
-const METRICAS_ACTIVAS_POR_PAGINA = 10;
+// Cuántas métricas por página: se ajusta a las que caben en la pantalla (ver ajustarRecuadroAdmin)
+let METRICAS_ACTIVAS_POR_PAGINA = 6;
 let paginaMetricasActivas = 1;
 let totalPaginasMetricasActivas = 1;
 const OPERADORES = ["+", "-", "*", "/", "%", "^", "(", ")"];
@@ -763,9 +765,9 @@ function pintarCalculos() {
         m => m.creado_por
     ], m => [
         boton("Editar", "btn-outline-light", () => abrirMetrica(m)),
-        boton("Rectificar y enviar", "btn-success", () => abrirRectificar(m)),
+        ...(puede("metricas.enviar") ? [boton("Rectificar y enviar", "btn-success", () => abrirRectificar(m))] : []),
         boton("Eliminar", "btn-danger", () => eliminarBorrador(m))
-    ], puedeAgregar);
+    ], puede("metricas.borradores"));
 
     pintarMetricasActivas();
 }
@@ -811,7 +813,7 @@ function pintarMetricasActivas() {
         m => m.creado_por
     ], m => [
         boton("Desactivar", "btn-outline-danger", () => desactivarMetrica(m))
-    ], esSuper);
+    ], puede("metricas.estado"));
 }
 
 async function cargarCalculos() {
@@ -846,16 +848,17 @@ function pintarGruposGlobales() {
     const cuerpo = document.getElementById("tablaGruposGlobales");
     if (!cuerpo) return;
     const encabezadoAcciones = cuerpo.closest("table").querySelector("thead th:last-child");
-    if (encabezadoAcciones) encabezadoAcciones.hidden = !esSuper;
+    const hayAcciones = puede("grupos.editar", "grupos.eliminar");
+    if (encabezadoAcciones) encabezadoAcciones.hidden = !hayAcciones;
     document.getElementById("cuentaGrupos").textContent = gruposGlobales.length.toLocaleString("es-CO");
     pintarTabla("tablaGruposGlobales", gruposGlobales, [
         grupo => elementoVariable("div", "admin-nombre", grupo.nombre),
         grupo => grupo.descripcion,
         grupo => elementoVariable("span", "metrica-conteo", numeroEs(grupo.metricas_asignadas))
     ], grupo => [
-        boton("Editar", "btn-outline-light", () => abrirGrupoGlobal(grupo)),
-        boton("Eliminar", "btn-outline-danger", () => eliminarGrupoGlobal(grupo))
-    ]);
+        ...(puede("grupos.editar") ? [boton("Editar", "btn-outline-light", () => abrirGrupoGlobal(grupo))] : []),
+        ...(puede("grupos.eliminar") ? [boton("Eliminar", "btn-outline-danger", () => eliminarGrupoGlobal(grupo))] : [])
+    ], hayAcciones);
 }
 
 function actualizarOpcionesGrupoGlobal() {
@@ -1071,9 +1074,42 @@ async function abrirMetrica(m) {
 
     const editor = document.getElementById("editorMetrica");
     editor.hidden = false;
-    editor.scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("metNombre").focus({ preventScroll: true });
+    mostrarSeccionCompleta(editor);
 }
+
+// Baja hasta una sección (el editor de métricas o la revisión antes de enviar) y la deja completa en la pantalla.
+// Se espera a que la página termine de acomodarse; si el editor es más alto que la pantalla, la lista de
+// "Disponibles" se acorta (con su propio desplazamiento, como siempre) hasta que todo quepa.
+function mostrarSeccionCompleta(seccion) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        ajustarAltoEditorMetrica();
+        const arriba = seccion.getBoundingClientRect().top + window.scrollY - 12;
+        window.scrollTo({ top: Math.max(0, arriba), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }));
+}
+
+function ajustarAltoEditorMetrica() {
+    const editor = document.getElementById("editorMetrica");
+    const lista = document.getElementById("elementosLista");
+    const ecuacion = document.getElementById("metEcuacion");
+    lista.style.maxHeight = "";
+    ecuacion.rows = 5;
+    editor.classList.remove("editor-compacto");
+    if (editor.hidden || window.innerWidth < 992 || window.innerHeight < 480) return;
+    const disponible = window.innerHeight - 24;
+    const exceso = () => editor.getBoundingClientRect().height - disponible;
+    if (exceso() <= 0) return;
+    // 1. Más compacto: menos espacios, ayudas en una línea y ecuación de 3 líneas
+    editor.classList.add("editor-compacto");
+    ecuacion.rows = 3;
+    // 2. La lista de Disponibles toma solo el alto que queda (mínimo 7 rem)
+    if (exceso() > 0) {
+        const minimo = 7 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        lista.style.maxHeight = Math.max(minimo, Math.floor(lista.getBoundingClientRect().height - exceso())) + "px";
+    }
+}
+window.addEventListener("resize", () => { if (!document.getElementById("editorMetrica").hidden) ajustarAltoEditorMetrica(); });
 
 // Muestra el resultado (o el error) en un contenedor
 function pintarResultado(caja, datos, ok) {
@@ -1232,7 +1268,7 @@ async function abrirRectificar(m) {
     document.getElementById("editorMetrica").hidden = true;
     const revision = document.getElementById("panelRectificar");
     revision.hidden = false;
-    revision.scrollIntoView({ behavior: "smooth", block: "start" });
+    mostrarSeccionCompleta(revision);
 }
 
 document.querySelectorAll('input[name="recFormato"]').forEach(r => r.addEventListener("change", pintarVistaRectificar));
@@ -1282,7 +1318,7 @@ function pintarHistorial() {
         h => fechaConAutor(h.desactivada_en, h.desactivada_por)
     ], h => [
         boton("Activar", "btn-outline-success", () => activarMetrica(h))
-    ]);
+    ], puede("metricas.estado"));
 }
 
 async function activarMetrica(h) {
@@ -1305,273 +1341,33 @@ async function cargarHistorial() {
 ["histTexto", "histFecha"].forEach(id =>
     document.getElementById(id).addEventListener("input", pintarHistorial));
 
-// 7. USUARIOS (solo admin super)
-let editandoUsuarioId = null;
-let usuariosDatos = [];
-
-function estadoUsuario(u) {
-    if (u.desactivado) return "desactivado";
-    return u.activo ? "activo" : "pendiente";
-}
-
+// 7. USUARIOS: ahora viven en su propia página (usuarios.html). Aquí solo se avisa cuántas solicitudes esperan.
 function inicialesUsuario(nombre) {
     return String(nombre || "?").trim().split(/\s+/).slice(0, 2)
         .map(parte => parte.charAt(0).toLocaleUpperCase("es"))
         .join("") || "?";
 }
 
-function actualizarResumenUsuarios(datos) {
-    const pendientes = datos.filter(u => estadoUsuario(u) === "pendiente").length;
-    document.getElementById("usuariosTotal").textContent = datos.length.toLocaleString("es-CO");
-    document.getElementById("usuariosActivos").textContent =
-        datos.filter(u => estadoUsuario(u) === "activo").length.toLocaleString("es-CO");
-    document.getElementById("usuariosPendientes").textContent = pendientes.toLocaleString("es-CO");
-    document.getElementById("usuariosDesactivados").textContent =
-        datos.filter(u => estadoUsuario(u) === "desactivado").length.toLocaleString("es-CO");
-
+async function contarPendientes() {
     const contador = document.getElementById("contadorPendientes");
+    if (!contador || !puede("usuarios.gestionar")) return;
+    const respuesta = await llamar("/usuarios");
+    if (!respuesta || !respuesta.ok) return;
+    const pendientes = (await respuesta.json()).filter(u => !u.activo && !u.desactivado).length;
     contador.textContent = pendientes;
     contador.hidden = pendientes === 0;
 }
 
-function pintarUsuarios() {
-    const busqueda = document.getElementById("buscarUsuario").value.trim().toLocaleLowerCase("es");
-    const estadoSeleccionado = document.getElementById("filtroEstadoUsuario").value;
-    const filtrados = usuariosDatos.filter(u => {
-        const coincideBusqueda = !busqueda ||
-            [u.nombre, u.email, ETIQUETA_ROL[u.rol] || u.rol, u.id]
-                .filter(Boolean).join(" ").toLocaleLowerCase("es").includes(busqueda);
-        return coincideBusqueda &&
-            (estadoSeleccionado === "todos" || estadoUsuario(u) === estadoSeleccionado);
-    });
-
-    pintarTabla("tablaUsuarios", filtrados, [
-        u => {
-            const cuenta = document.createElement("div");
-            cuenta.className = "usuario-cuenta";
-            const avatar = document.createElement("span");
-            avatar.className = "usuario-avatar";
-            avatar.setAttribute("aria-hidden", "true");
-            avatar.textContent = inicialesUsuario(u.nombre);
-            const datos = document.createElement("span");
-            const nombre = document.createElement("span");
-            nombre.className = "usuario-cuenta-nombre";
-            nombre.textContent = u.nombre || "Sin nombre";
-            const email = document.createElement("span");
-            email.className = "usuario-cuenta-email";
-            email.textContent = u.email || "Sin correo";
-            const id = document.createElement("span");
-            id.className = "usuario-id";
-            id.textContent = "ID " + u.id;
-            datos.append(nombre, email, id);
-            cuenta.append(avatar, datos);
-            return cuenta;
-        },
-        u => {
-            const rol = document.createElement("span");
-            rol.className = "usuario-rol";
-            rol.dataset.rol = u.rol || "usuario";
-            const icono = document.createElement("i");
-            icono.className = u.rol === "admin_super" ? "bi bi-shield-fill-check" :
-                u.rol === "admin" ? "bi bi-shield-check" : "bi bi-person";
-            icono.setAttribute("aria-hidden", "true");
-            rol.append(icono, document.createTextNode(ETIQUETA_ROL[u.rol] || u.rol || "Usuario"));
-            return rol;
-        },
-        u => {
-            const estado = estadoUsuario(u);
-            const etiquetaEstado = document.createElement("span");
-            etiquetaEstado.className = "usuario-estado";
-            etiquetaEstado.dataset.estado = estado;
-            etiquetaEstado.textContent = estado === "activo" ? "Activo" :
-                estado === "pendiente" ? "Pendiente" : "Desactivado";
-            return etiquetaEstado;
-        }
-    ], u => {
-        const acciones = document.createElement("div");
-        acciones.className = "usuario-acciones";
-        const agregarAccion = (texto, clase, icono, accion) => {
-            const control = boton(texto, clase, accion);
-            control.classList.remove("ms-1");
-            const iconoAccion = document.createElement("i");
-            iconoAccion.className = "bi " + icono + " me-1";
-            iconoAccion.setAttribute("aria-hidden", "true");
-            control.prepend(iconoAccion);
-            acciones.append(control);
-        };
-
-        agregarAccion("Editar", "btn-outline-info", "bi-pencil", () => abrirUsuario(u));
-        if (u.desactivado) {
-            agregarAccion("Reactivar", "btn-outline-success", "bi-person-check", () => activarUsuario(u));
-            agregarAccion("Eliminar", "btn-outline-danger", "bi-trash3", () => eliminarUsuario(u, false));
-        } else if (!u.activo) {
-            agregarAccion("Activar", "btn-success", "bi-check2-circle", () => activarUsuario(u));
-            agregarAccion("Rechazar", "btn-outline-danger", "bi-x-circle", () => eliminarUsuario(u, true));
-        } else if (String(u.id) !== String(usuario.id)) {
-            agregarAccion("Desactivar", "btn-outline-danger", "bi-person-dash", () => desactivarUsuario(u));
-            agregarAccion("Eliminar", "btn-outline-danger", "bi-trash3", () => eliminarUsuario(u, false));
-        }
-        return [acciones];
-    });
-}
-
-async function cargarUsuarios() {
-    const respuesta = await llamar("/usuarios");
-    if (!respuesta || !respuesta.ok) return;
-
-    usuariosDatos = await respuesta.json();
-    actualizarResumenUsuarios(usuariosDatos);
-    pintarUsuarios();
-}
-
-document.getElementById("buscarUsuario")?.addEventListener("input", pintarUsuarios);
-document.getElementById("filtroEstadoUsuario")?.addEventListener("change", pintarUsuarios);
-document.getElementById("usRol").addEventListener("change", actualizarAyudaRolUsuario);
-
-async function activarUsuario(u) {
-    const respuesta = await llamar("/usuarios/" + u.id + "/activar", { method: "PATCH" });
-    if (!respuesta) return;
-
-    if (!respuesta.ok) {
-        mostrarToast(await mensajeError(respuesta, "No se pudo activar el usuario"), "error");
-        return;
-    }
-    mostrarToast("Cuenta activada", "exito");
-    cargarUsuarios();
-}
-
-async function desactivarUsuario(u) {
-    const ok = await confirmar("Desactivar cuenta", "¿Desactivar la cuenta de " + u.email + "? No podrá ingresar hasta que la reactives.", "Desactivar");
-    if (!ok) return;
-
-    const respuesta = await llamar("/usuarios/" + u.id + "/desactivar", { method: "PATCH" });
-    if (!respuesta) return;
-
-    if (!respuesta.ok) {
-        mostrarToast(await mensajeError(respuesta, "No se pudo desactivar el usuario"), "error");
-        return;
-    }
-    mostrarToast("Cuenta desactivada", "aviso");
-    cargarUsuarios();
-}
-
-async function eliminarUsuario(u, esPendiente) {
-    const ok = await confirmar(
-        esPendiente ? "Rechazar solicitud" : "Eliminar usuario",
-        esPendiente
-            ? "¿Rechazar la solicitud de " + u.email + "? Se borrará su registro."
-            : "¿Eliminar al usuario " + u.email + "? Esta acción no se puede deshacer.",
-        esPendiente ? "Rechazar" : "Eliminar"
-    );
-    if (!ok) return;
-
-    const respuesta = await llamar("/usuarios/" + u.id, { method: "DELETE" });
-    if (!respuesta) return;
-
-    if (!respuesta.ok) {
-        mostrarToast(await mensajeError(respuesta, "No se pudo eliminar el usuario"), "error");
-        return;
-    }
-    mostrarToast("Usuario eliminado", "exito");
-    cargarUsuarios();
-}
-
-function abrirUsuario(u) {
-    editandoUsuarioId = u ? u.id : null;
-
-    document.getElementById("tituloModalUsuario").textContent = u ? "Editar cuenta" : "Crear usuario";
-    document.getElementById("subtituloModalUsuario").textContent = u
-        ? "Actualiza la información y los permisos de " + u.email + "."
-        : "Completa los datos de acceso y asigna los permisos adecuados.";
-    document.getElementById("usNombre").value = u ? u.nombre : "";
-    document.getElementById("usEmail").value = u ? u.email : "";
-    document.getElementById("usPassword").value = "";
-    document.getElementById("usRol").value = u ? u.rol : "usuario";
-    document.getElementById("ayudaPassword").textContent = u
-        ? "Déjala vacía para conservar la contraseña actual. Si la cambias, usa al menos 8 caracteres."
-        : "Mínimo 8 caracteres.";
-    document.getElementById("etiquetaPasswordOpcional").textContent = u ? "(opcional)" : "";
-
-    // No puedes cambiarte el rol a ti mismo
-    const esCuentaPropia = !!u && String(u.id) === String(usuario.id);
-    document.getElementById("usRol").disabled = esCuentaPropia;
-    document.getElementById("avisoRolPropio").hidden = !esCuentaPropia;
-    const botonGuardarUsuario = document.getElementById("btnGuardarUsuario");
-    const iconoGuardar = document.createElement("i");
-    iconoGuardar.className = u ? "bi bi-check2 me-1" : "bi bi-person-plus me-1";
-    iconoGuardar.setAttribute("aria-hidden", "true");
-    botonGuardarUsuario.replaceChildren(
-        iconoGuardar,
-        document.createTextNode(u ? "Guardar cambios" : "Crear usuario")
-    );
-    actualizarAyudaRolUsuario();
-
-    modal("modalUsuario").show();
-}
-
-const AYUDA_ROL = {
-    usuario: {
-        texto: "Puede consultar la información y los resultados del sistema.",
-        icono: "bi-info-circle-fill"
-    },
-    admin: {
-        texto: "Puede consultar y agregar información, variables y métricas.",
-        icono: "bi-shield-check"
-    },
-    admin_super: {
-        texto: "Tiene control completo: puede editar, administrar cuentas y eliminar registros.",
-        icono: "bi-shield-fill-check"
-    }
+// Resumen de lo que puede hacer el rol, para el perfil
+const MODULOS_PERMISO = {
+    panel: "consultar el panel", variables: "variables", metricas: "métricas", grupos: "grupos globales",
+    tipos_cambio: "tipos de cambio", usuarios: "cuentas", roles: "roles y permisos", actividad: "registro de actividad"
 };
-
-function actualizarAyudaRolUsuario() {
-    const ayuda = AYUDA_ROL[document.getElementById("usRol").value];
-    document.getElementById("usRolAyuda").textContent = ayuda.texto;
-    document.getElementById("iconoAyudaRol").className = "bi " + ayuda.icono;
-}
-
-async function guardarUsuario() {
-    const editando = editandoUsuarioId !== null;
-
-    const cuerpo = {
-        nombre: document.getElementById("usNombre").value,
-        email: document.getElementById("usEmail").value,
-        rol: document.getElementById("usRol").value
-    };
-
-    if (!cuerpo.email.trim().toLowerCase().endsWith("@sonda.com")) {
-        mostrarToast("El correo debe ser corporativo (@sonda.com)", "error");
-        document.getElementById("usEmail").focus();
-        return;
-    }
-
-    // Al editar, la contraseña solo se envía si escribieron una nueva
-    const password = document.getElementById("usPassword").value;
-    if (!editando || password !== "") cuerpo.password = password;
-
-    const respuesta = await llamar(editando ? "/usuarios/" + editandoUsuarioId : "/usuarios", {
-        method: editando ? "PUT" : "POST",
-        body: JSON.stringify(cuerpo)
-    });
-    if (!respuesta) return;
-
-    const datos = await respuesta.json();
-
-    if (!respuesta.ok) {
-        mostrarToast(datos.mensaje || "No se pudo guardar el usuario", "error");
-        return;
-    }
-
-    // Si editaste tu propia cuenta, refrescar el nombre guardado y el del botón de perfil
-    if (editando && datos.id === usuario.id) {
-        usuario.nombre = datos.nombre;
-        sessionStorage.setItem("usuario", JSON.stringify(usuario));
-        pintarQuien();
-    }
-
-    modal("modalUsuario").hide();
-    mostrarToast(editando ? "Cambios guardados" : "Usuario " + datos.email + " creado", "exito");
-    cargarUsuarios();
+function textoPermisos(datos) {
+    if (datos.rol === "admin_super") return "Tiene control completo: todos los permisos de MIDAS.";
+    const modulos = [...new Set((datos.permisos || []).map(c => c.split(".")[0]).filter(m => MODULOS_PERMISO[m]))]
+        .map(m => MODULOS_PERMISO[m]);
+    return modulos.length ? "Puede trabajar con: " + modulos.join(", ") + "." : "Puede consultar el Resumen y sus resultados.";
 }
 
 // 7c. MI PERFIL
@@ -1581,14 +1377,14 @@ function actualizarResumenPerfil(datos) {
     document.getElementById("perfilResumenNombre").textContent = datos.nombre || "";
     document.getElementById("perfilResumenEmail").textContent = datos.email || "";
     document.getElementById("perfilResumenRol").textContent = ETIQUETA_ROL[datos.rol] || datos.rol || "";
-    document.getElementById("perfilResumenPermisos").textContent = AYUDA_ROL[datos.rol]?.texto || "";
+    document.getElementById("perfilResumenPermisos").textContent = textoPermisos(datos);
     document.getElementById("perfilIniciales").textContent = inicialesUsuario(datos.nombre);
 }
 
 function alternarMenuPerfil(enPerfil) {
     document.body.classList.toggle("modo-perfil", !!enPerfil);
-    document.querySelectorAll(".dropdown-menu .solo-super").forEach(el => {
-        el.hidden = !esSuper || perfilDesdeResumen;
+    document.querySelectorAll(".dropdown-menu [data-permiso]").forEach(el => {
+        el.hidden = perfilDesdeResumen;
     });
     const btnVolverResumen = document.getElementById("btnVolverResumen");
     if (btnVolverResumen) {
@@ -1635,11 +1431,11 @@ document.getElementById("btnPerfil").addEventListener("click", async function ()
     window.scrollTo(0, 0);
 });
 
-if (usuario.rol === "usuario" || window.location.hash === "#perfil") {
+if (!puedeVerPanel || window.location.hash === "#perfil") {
     document.getElementById("btnPerfil").click();
 }
 
-const volverAResumen = perfilDesdeResumen || usuario.rol === "usuario";
+const volverAResumen = perfilDesdeResumen || !puedeVerPanel;
 document.getElementById("btnVolverPanelTexto").textContent = volverAResumen
     ? "Volver al resumen"
     : "Volver al panel";
@@ -1830,6 +1626,12 @@ async function cargarComparacionMensual() {
         }
         contenedor.replaceChildren();
         dibujarComparacionMensual(await respuesta.json());
+        // Baja hasta el resultado (el mensaje con el período y la tabla) cuando la página ya se acomodó
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            const retro = document.getElementById("retroComparacionMensual");
+            const arriba = retro.getBoundingClientRect().top + window.scrollY - 12;
+            window.scrollTo({ top: Math.max(0, arriba), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        }));
     } catch (error) {
         console.error("No se pudo cargar la evolución mensual:", error);
         if (generacion === generacionComparacionMensual) mostrarRetroComparacionMensual("Ocurrió un error al calcular. Intenta de nuevo.", "error");
@@ -1859,11 +1661,45 @@ const CARGADORES = {
     "#panel-grupos": cargarGruposGlobales,
     "#panel-comparacion-mensual": () => prepararComparacionMensual(),
     "#panel-metricas": cargarCalculos,
-    "#panel-historial": cargarHistorial,
-    "#panel-usuarios": cargarUsuarios
+    "#panel-historial": cargarHistorial
+};
+
+// Al salir de Variables, Cálculos o Comparación mensual, la sección vuelve a como estaba al entrar por primera vez:
+// editores cerrados, filtros vacíos y sin resultados anteriores. Al volver se cargan los datos de nuevo.
+const comparacionInicial = {
+    meses: document.getElementById("mesesComparacion")?.value,
+    nivel: document.getElementById("nivelComparacion")?.value
+};
+const REINICIOS = {
+    "#panel-variables": () => {
+        cerrarEditorVariable();
+    },
+    "#panel-calculos": () => {
+        cerrarEditorMetrica();
+        document.getElementById("selProyecto").value = "";
+        document.getElementById("buscarMetrica").value = "";
+        document.getElementById("buscarElemento").value = "";
+        pintarCalculos();
+    },
+    "#panel-comparacion-mensual": () => {
+        generacionComparacionMensual++; // descarta una consulta que siga en camino
+        const hasta = document.getElementById("hastaComparacion");
+        hasta.value = hasta.max;
+        document.getElementById("mesesComparacion").value = comparacionInicial.meses;
+        document.getElementById("nivelComparacion").value = comparacionInicial.nivel;
+        document.getElementById("btnCargarComparacionMensual").disabled = false;
+        const contenedor = document.getElementById("comparacionMensualTabla");
+        contenedor.replaceChildren();
+        delete contenedor.dataset.cargado;
+        mostrarRetroComparacionMensual("");
+    }
 };
 
 document.querySelectorAll('[data-bs-toggle="tab"]').forEach(boton => {
+    boton.addEventListener("hidden.bs.tab", function (evento) {
+        const reiniciar = REINICIOS[evento.target.getAttribute("data-bs-target")];
+        if (reiniciar) reiniciar();
+    });
     boton.addEventListener("click", function () {
         bootstrap.Tab.getOrCreateInstance(boton).show();
     });
@@ -1883,23 +1719,16 @@ document.getElementById("btnNuevaVariable")?.addEventListener("click", () => abr
 document.getElementById("btnCancelarVariable")?.addEventListener("click", cerrarEditorVariable);
 document.getElementById("btnCancelarVariableSec")?.addEventListener("click", cerrarEditorVariable);
 document.getElementById("btnNuevaMetrica")?.addEventListener("click", () => abrirMetrica(null));
-document.getElementById("btnNuevoUsuario")?.addEventListener("click", () => abrirUsuario(null));
 
 document.getElementById("btnGuardarVariable").addEventListener("click", guardarVariable);
 document.getElementById("btnGuardarMetrica").addEventListener("click", guardarMetrica);
-document.getElementById("btnGuardarUsuario").addEventListener("click", guardarUsuario);
 document.getElementById("formGrupoGlobal")?.addEventListener("submit", guardarGrupoGlobal);
 document.getElementById("btnNuevoGrupoGlobal")?.addEventListener("click", () => abrirGrupoGlobal(null));
 document.getElementById("btnCancelarGrupoGlobal")?.addEventListener("click", cerrarEditorGrupoGlobal);
 
-// "Usuarios" vive ahora en el menú del perfil: abre la pestaña oculta del lateral
-document.getElementById("btnIrUsuarios")?.addEventListener("click", function () {
-    mostrarPanelAdministracion();
-    bootstrap.Tab.getOrCreateInstance(document.querySelector('[data-bs-target="#panel-usuarios"]')).show();
-});
 
 // 10. Vigilar la sesión
-// Si te cambian el rol, la pantalla se recarga sola con los permisos nuevos.
+// Si te cambian el rol o los permisos de tu rol, la pantalla se recarga sola con los permisos nuevos.
 // Si desactivan o eliminan tu cuenta, llamar() recibe un 401 y cierra la sesión.
 async function revisarRol() {
     if (revisandoRol) return;
@@ -1911,14 +1740,19 @@ async function revisarRol() {
 
         const actual = await respuesta.json();
 
-        if (actual.rol !== usuario.rol || actual.nombre !== usuario.nombre) {
+        const permisosIguales = JSON.stringify([...(actual.permisos || [])].sort()) ===
+            JSON.stringify([...(usuario.permisos || [])].sort());
+        if (actual.rol !== usuario.rol || actual.nombre !== usuario.nombre || !permisosIguales) {
             if (actual.rol !== usuario.rol) {
                 sessionStorage.setItem("avisoRol", "Tu rol cambió a " + (ETIQUETA_ROL[actual.rol] || actual.rol));
+            } else if (!permisosIguales && usuario.permisos) {
+                sessionStorage.setItem("avisoRol", "Los permisos de tu rol cambiaron");
             }
             sessionStorage.setItem("usuario", JSON.stringify({
                 id: actual.id,
                 nombre: actual.nombre,
-                rol: actual.rol
+                rol: actual.rol,
+                permisos: actual.permisos || []
             }));
             window.location.reload();
         }
@@ -1942,7 +1776,7 @@ Promise.all([cargarProyectos(), cargarVariables()]).then(function () {
         sessionStorage.removeItem("avisoRol");
         mostrarToast(aviso, "aviso");
     }
-    if (esSuper) cargarUsuarios();
+    contarPendientes();
 });
 
 // En pantallas angostas las tablas se ven como tarjetas: cada celda lleva el nombre de su columna
@@ -1956,3 +1790,126 @@ document.querySelectorAll(".vista-admin .table-responsive > table > tbody").forE
     etiquetarTablaAdmin(cuerpo);
     new MutationObserver(() => etiquetarTablaAdmin(cuerpo)).observe(cuerpo, { childList: true });
 });
+
+// ---------- Recuadro principal de cada sección del alto de la pantalla ----------
+// En computador y tablet, el último recuadro con tabla de la sección abierta llega justo hasta el borde
+// de abajo de la pantalla (con su borde visible). Si su contenido no cabe, se desplaza por dentro.
+(function ajustarRecuadroAdmin() {
+    const CLASE = "admin-panel-ajustado";
+    let pendiente = false;
+    // Niveles de compactación: se prueba del más holgado al más compacto hasta que todo quepa sin desplazarse
+    const NIVELES = ["", "admin-denso", "admin-denso admin-denso-2", "admin-denso admin-denso-2 admin-denso-3",
+        "admin-denso admin-denso-2 admin-denso-3 admin-denso-4"];
+    const TODOS = ["admin-denso", "admin-denso-2", "admin-denso-3", "admin-denso-4"];
+    const ajustar = () => {
+        pendiente = false;
+        // Mientras se prueba cada nivel la página se acorta un instante: se guarda dónde estaba para volver ahí
+        const scrollAntes = window.scrollY;
+        try { ajustarRecuadro(); }
+        finally { if (Math.abs(window.scrollY - scrollAntes) > 1) window.scrollTo({ top: scrollAntes, behavior: "instant" }); }
+    };
+    const ajustarRecuadro = () => {
+        document.querySelectorAll("." + CLASE).forEach(p => { p.classList.remove(CLASE, "admin-panel-desplaza"); p.style.maxHeight = ""; p.style.height = ""; p.style.minHeight = ""; });
+        document.querySelectorAll("[data-alto-ajustado]").forEach(f => { f.style.height = ""; f.style.paddingBlock = ""; f.removeAttribute("data-alto-ajustado"); });
+        document.body.classList.remove(...TODOS);
+        if (window.innerWidth < 768 || window.innerHeight < 420) return;
+        const pestana = document.querySelector("#contenidoAdministracion > .tab-pane.active");
+        if (!pestana) return;
+        // Con el editor de métricas o la revisión abiertos no se compacta nada: cambiaría la posición del editor
+        // mientras la página baja hasta él y quedaría cortado
+        if (pestana.querySelector("#editorMetrica:not([hidden]), #panelRectificar:not([hidden])")) return;
+        const recuadros = [...pestana.querySelectorAll(":scope > .admin-panel")]
+            .filter(p => !p.hidden && p.offsetParent !== null && p.querySelector("table"));
+        const recuadro = recuadros[recuadros.length - 1];
+        if (!recuadro) return;
+        // Métricas activas: tantas filas por página como quepan en el recuadro, sin hueco ni desplazamiento
+        const tablaMetricas = recuadro.querySelector("#tablaMetActivas");
+        if (tablaMetricas) {
+            document.body.classList.add("admin-denso"); // filas de dos líneas: caben más por página
+            const arriba = recuadro.getBoundingClientRect().top + window.scrollY;
+            const libre = Math.floor(window.innerHeight - arriba - 14);
+            const cuerpo = tablaMetricas.tagName === "TBODY" ? tablaMetricas : tablaMetricas.querySelector("tbody");
+            const filas = cuerpo ? [...cuerpo.rows] : [];
+            if (libre >= 200 && filas.length && cuerpo) {
+                const altoFila = cuerpo.getBoundingClientRect().height / filas.length;
+                const fijo = recuadro.getBoundingClientRect().height - cuerpo.getBoundingClientRect().height;
+                const caben = Math.max(3, Math.min(40, Math.floor((libre - fijo) / altoFila)));
+                const hayMas = Number(document.getElementById("totalPaginasMetricas")?.textContent || 1) > 1;
+                if (caben !== METRICAS_ACTIVAS_POR_PAGINA && (hayMas || caben < METRICAS_ACTIVAS_POR_PAGINA)) {
+                    const primera = (paginaMetricasActivas - 1) * METRICAS_ACTIVAS_POR_PAGINA;
+                    METRICAS_ACTIVAS_POR_PAGINA = caben;
+                    paginaMetricasActivas = Math.floor(primera / caben) + 1;
+                    pintarMetricasActivas(); // vuelve a llamar a este ajuste con las filas nuevas
+                    return;
+                }
+                recuadro.classList.add(CLASE);
+                // Lo que sobra (menos de una fila) se reparte entre las filas: llega justo al borde de abajo
+                const sobra = libre - recuadro.scrollHeight;
+                if (sobra > 0) filas.forEach(fila => { fila.style.height = Math.floor(fila.getBoundingClientRect().height + sobra / filas.length) + "px"; fila.dataset.altoAjustado = ""; });
+                recuadro.style.maxHeight = ""; recuadro.style.minHeight = libre + "px"; // mínimo, no fijo: nunca recorta la paginación
+            }
+            return;
+        }
+        // Un editor abierto (agregar o editar) no se compacta: se desplaza dentro del recuadro
+        const conEditor = Boolean(recuadro.querySelector(".admin-editor:not([hidden])"));
+        // Texto completo al pasar el mouse en lo que se recorta en modo compacto
+        recuadro.querySelectorAll(".metrica-detalle, td[data-etiqueta=\"Proyecto\"], td[data-etiqueta=\"Ecuación\"] code").forEach(e => { if (!e.title) e.title = e.textContent.trim(); });
+        for (const nivel of conEditor ? [""] : NIVELES) {
+            document.body.classList.remove(...TODOS);
+            if (nivel) document.body.classList.add(...nivel.split(" "));
+            recuadro.classList.remove(CLASE);
+            recuadro.style.maxHeight = "";
+            const arriba = recuadro.getBoundingClientRect().top + window.scrollY;
+            const libre = Math.floor(window.innerHeight - arriba - 14);
+            if (libre < 200) continue;
+            // Alto máximo, no fijo: el recuadro termina donde termina su contenido (sin espacio vacío)
+            recuadro.style.maxHeight = libre + "px";
+            recuadro.classList.add(CLASE);
+            if (recuadro.scrollHeight <= recuadro.clientHeight + 1) {
+                // Lo que sobra se reparte entre las filas: el recuadro llega justo al borde de abajo, sin franja vacía
+                // Los subtítulos (Activas, Desactivadas) reciben el doble que cada fila, con tope para no exagerar
+                let sobra = libre - recuadro.scrollHeight;
+                const visibles = sel => [...recuadro.querySelectorAll(sel)].filter(e => e.offsetParent !== null);
+                const filas = visibles("tbody tr");
+                const subtitulos = visibles(".admin-subtitulo");
+                if (sobra > 0 && (filas.length || subtitulos.length)) {
+                    const parte = sobra / (filas.length + 2 * subtitulos.length);
+                    const paraSubtitulo = Math.floor(Math.min(18, parte * 2) / 2) * 2;
+                    subtitulos.forEach(e => {
+                        const estilo = getComputedStyle(e);
+                        const mitad = paraSubtitulo / 2;
+                        e.style.paddingBlock = (parseFloat(estilo.paddingTop) + mitad) + "px " + (parseFloat(estilo.paddingBottom) + mitad) + "px";
+                        e.dataset.altoAjustado = "";
+                    });
+                    sobra -= paraSubtitulo * subtitulos.length;
+                    if (filas.length && sobra > 0) {
+                        const paraFila = Math.floor(Math.min(14, sobra / filas.length));
+                        filas.forEach(f => { f.style.height = Math.floor(f.getBoundingClientRect().height + paraFila) + "px"; f.dataset.altoAjustado = ""; });
+                    }
+                }
+                // Con pocas filas, el recuadro igual llega al borde de abajo (sin franja oscura debajo)
+                recuadro.style.maxHeight = ""; recuadro.style.minHeight = libre + "px"; // mínimo, no fijo: nunca recorta la paginación
+                return;
+            }
+        }
+        // No cabe ni compactado: se ve normal y la página baja como siempre (sin desplazamiento dentro de la tabla)
+        document.body.classList.remove(...TODOS);
+        recuadro.style.maxHeight = "";
+        recuadro.classList.remove(CLASE);
+    };
+    const programar = () => { if (!pendiente) { pendiente = true; requestAnimationFrame(ajustar); } };
+    window.addEventListener("resize", programar);
+    document.addEventListener("shown.bs.tab", programar);
+    const contenido = document.getElementById("contenidoAdministracion");
+    // Clases que pone y quita el propio ajuste: sus cambios no deben volver a dispararlo
+    const PROPIAS = [CLASE, "admin-panel-desplaza"];
+    const sinPropias = clases => String(clases || "").split(/\s+/).filter(c => c && !PROPIAS.includes(c)).sort().join(" ");
+    if (contenido) new MutationObserver(mutaciones => {
+        // Solo cambios de contenido o de visibilidad, no los del propio ajuste. Ojo: classList.remove de una clase que
+        // no está también genera un aviso (sin cambio real); antes eso hacía que el ajuste se repitiera sin fin
+        // y la página volvía arriba sin dejar bajar.
+        if (mutaciones.some(m => m.type === "childList" || m.attributeName === "hidden" ||
+            m.attributeName === "class" && sinPropias(m.oldValue) !== sinPropias(m.target.className))) programar();
+    }).observe(contenido, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"], attributeOldValue: true });
+    programar();
+})();

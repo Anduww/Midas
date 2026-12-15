@@ -33,11 +33,11 @@ Aplicación web para consultar resultados por proyecto y administrar variables y
 - Organiza las métricas en grupos: los resultados de un mismo grupo se suman.
 - Asigna cada métrica a un nivel de detalle: **detalle global** (se suma con todas las iniciativas y también se ve en su iniciativa) o **detalle por iniciativa** (solo en su iniciativa).
 - Expone los niveles de detalle como una API de solo lectura (`/api/capas`).
-- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país. Los tipos de cambio se leen automáticamente el día 1 de cada mes desde una API de tipos de cambio y se guardan como el valor del mes; un administrador puede corregirlos a mano.
+- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país. Los tipos de cambio se leen automáticamente cada 24 horas desde una API de tipos de cambio y se guardan como el valor del mes, sin tener que actualizarlos a mano.
 - Entrega una API de informes (`/api/informes`) con totales mensuales y anuales, el detalle por iniciativa, el detalle por ejecución y el historial de tipos de cambio, en JSON o CSV.
 - Muestra en el detalle global del Resumen un indicador de horas ahorradas acumuladas por mes (todos los proyectos), con selección de mes.
 - Incluye una evolución mensual por grupo hasta el mes que se elija, basada en los datos leídos de la API de PRISMA.
-- Registra acciones de administración para consulta por `admin_super`.
+- Registra acciones de administración para consulta por los roles con el permiso de ver la actividad (por defecto, `admin_super`).
 
 Los valores que se pueden calcular dependen de los datos que entregue la API de PRISMA. Si falta un dato de origen o una métrica no se puede evaluar, la aplicación lo indica; no debe interpretarse un dato ausente como cero.
 
@@ -95,7 +95,8 @@ Opcionales (si no se indican, valen lo que dice cada comentario):
 
 ```env
 PORT=3000                     # puerto del backend y del frontend
-TIPOS_CAMBIO_AUTOMATICO=true  # false: los tipos de cambio solo se escriben a mano
+TIPOS_CAMBIO_AUTOMATICO=true  # false: no se leen de la API
+TIPOS_CAMBIO_MANUAL=false     # true: un administrador también puede escribirlos a mano
 TIPOS_CAMBIO_API_URL=https://open.er-api.com/v6/latest/USD
 ```
 
@@ -144,9 +145,11 @@ El asistente solicita nombre, correo, rol y contraseña. La contraseña se escri
 
 Roles disponibles:
 
-1. `admin_super`: administración completa; gestiona cuentas y es el único rol con acceso al registro de actividad.
+1. `admin_super`: administración completa; siempre tiene todos los permisos y es el único que cambia los permisos de los roles.
 2. `admin`: consulta y agrega variables, grupos Globales y borradores de métricas; puede previsualizar y enviar métricas.
 3. `usuario`: consulta información y resultados.
+
+Lo que pueden hacer `admin` y `usuario` se puede cambiar después en **Usuarios y permisos > Roles y permisos**.
 
 Si el asistente informa que faltan tablas, revisa que `database/schema.sql` se ejecutó en `dashboard_db` y que `backend/.env` apunta a esa base.
 
@@ -224,32 +227,44 @@ Cierra la pestaña del frontend y detén el backend con `Ctrl+C` en la terminal 
 ## Cómo usar la aplicación
 
 1. **Iniciar sesión:** introduce el correo y la contraseña de una cuenta activa.
-2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se guardan solos el día 1 de cada mes; desde el selector, un administrador entra a la página **Editar tipos de cambio** (`resumen/tipos-cambio.html`) para ver de dónde salió cada valor (automático o a mano) y corregirlo.
-3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos, métricas y usuarios según el rol.
-4. **Variables:** administra las variables personalizadas. Cada una muestra qué métricas activas la usan; para desactivarla, primero hay que desactivar esas métricas. Si una métrica enviada ya la usó, su valor no se edita. Las variables de PRISMA se ven al armar la ecuación.
-5. **Grupos Globales:** crea o administra los grupos que organizan las métricas. Toda métrica nueva necesita un grupo.
-6. **Crear una métrica:** selecciona un proyecto implementado, elige el nivel de detalle y el grupo, y escribe la ecuación con los recuadros de variables de PRISMA, variables personalizadas, métricas y operadores. Luego guarda el borrador. Puedes rectificar y previsualizar la métrica antes de enviarla.
-7. **Enviar:** al enviar, el borrador pasa a activa y ya no se puede editar. Las métricas desactivadas aparecen en el historial y un `admin_super` puede reactivarlas si cumplen las validaciones.
-8. **Comparación mensual:** elige hasta qué mes consultar (nunca uno futuro), cuántos meses ver y el nivel de detalle. Cada mes se compara con el anterior. MIDAS no inventa un histórico si el origen no contiene períodos distintos.
-9. **Perfil y cierre de sesión:** el perfil permite actualizar nombre, correo y contraseña. Para cambiar la contraseña se solicita la actual. Cierra sesión desde el menú de usuario.
+2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se leen solos de la API cada 24 horas; desde el selector se abre la página **Tipos de cambio** (`resumen/tipos-cambio.html`), que muestra de dónde salió cada valor y cuándo se leyó.
+3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos y métricas según los permisos de tu rol.
+4. **Usuarios y permisos:** desde el menú del perfil abre **Usuarios y permisos** (`admin/usuarios.html`). La pestaña **Cuentas** lista las cuentas; al elegir una se abre a la derecha su editor (datos, rol con lo que podrá hacer, contraseña y estado de la cuenta), sin ventanas emergentes. La pestaña **Roles y permisos** muestra una tabla con un permiso por fila y un rol por columna: marca o desmarca y pulsa **Guardar cambios**.
+5. **Variables:** administra las variables personalizadas. Cada una muestra qué métricas activas la usan; para desactivarla, primero hay que desactivar esas métricas. Si una métrica enviada ya la usó, su valor no se edita. Las variables de PRISMA se ven al armar la ecuación.
+6. **Grupos Globales:** crea o administra los grupos que organizan las métricas. Toda métrica nueva necesita un grupo.
+7. **Crear una métrica:** selecciona un proyecto implementado, elige el nivel de detalle y el grupo, y escribe la ecuación con los recuadros de variables de PRISMA, variables personalizadas, métricas y operadores. Luego guarda el borrador. Puedes rectificar y previsualizar la métrica antes de enviarla.
+8. **Enviar:** al enviar, el borrador pasa a activa y ya no se puede editar. Las métricas desactivadas aparecen en el historial y quien tenga el permiso de cambiar el estado de las métricas puede reactivarlas si cumplen las validaciones.
+9. **Comparación mensual:** elige hasta qué mes consultar (nunca uno futuro), cuántos meses ver y el nivel de detalle. Cada mes se compara con el anterior. MIDAS no inventa un histórico si el origen no contiene períodos distintos.
+10. **Perfil y cierre de sesión:** el perfil permite actualizar nombre, correo y contraseña. Para cambiar la contraseña se solicita la actual. Cierra sesión desde el menú de usuario.
 
 ## Roles y permisos
 
-| Acción | `admin_super` | `admin` | `usuario` |
-|---|---:|---:|---:|
-| Consultar Resumen, proyectos, variables y métricas activas | Sí | Sí | Sí |
-| Administrar cuentas | Sí | No | No |
-| Ver registro de actividad | Sí | No | No |
-| Agregar variables personalizadas | Sí | Sí | No |
-| Editar, activar, desactivar o eliminar variables | Sí | No | No |
-| Crear y editar borradores de métricas | Sí | Sí | No |
-| Enviar métricas | Sí | Sí | No |
-| Desactivar o reactivar métricas activas | Sí | No | No |
-| Administrar grupos Globales | Crear | Crear | Consultar |
-| Editar o eliminar grupos Globales | Sí | No | No |
-| Actualizar el perfil propio | Sí | Sí | Sí |
+Lo que puede hacer cada rol se configura en **Usuarios y permisos > Roles y permisos**. Estos son los valores de fábrica (los que hay hasta que alguien los cambie; el botón **Volver a los valores de fábrica** los recupera):
 
-El backend verifica la sesión y el rol en cada ruta protegida. Cambiar u ocultar un botón en el navegador no concede ni revoca permisos.
+| Módulo | Permiso | `admin_super` | `admin` | `usuario` |
+|---|---|:---:|:---:|:---:|
+| Consulta | Ver el Resumen, los detalles y los tipos de cambio (fijo) | Sí | Sí | Sí |
+| Consulta | Entrar al panel de administración | Sí | Sí | No |
+| Variables | Agregar variables personalizadas | Sí | Sí | No |
+| Variables | Editar · Desactivar y reactivar · Eliminar | Sí | No | No |
+| Métricas | Crear, editar, previsualizar y eliminar borradores | Sí | Sí | No |
+| Métricas | Enviar métricas | Sí | Sí | No |
+| Métricas | Desactivar y reactivar métricas activas | Sí | No | No |
+| Grupos globales | Crear | Sí | Sí | No |
+| Grupos globales | Editar · Eliminar | Sí | No | No |
+| Tipos de cambio | Corregir a mano (solo con `TIPOS_CAMBIO_MANUAL=true`) | Sí | Sí | No |
+| Usuarios | Ver, crear, editar, aprobar y desactivar cuentas | Sí | No | No |
+| Usuarios | Eliminar cuentas y rechazar solicitudes | Sí | No | No |
+| Roles | Cambiar los permisos de cada rol (solo Admin Super) | Sí | No | No |
+| Actividad | Ver el registro de actividad y los logs | Sí | No | No |
+
+- `admin_super` siempre tiene todos los permisos y no se le pueden quitar, para que nunca se pierda el control total.
+- **Cambiar los permisos de cada rol** es exclusivo de `admin_super`. Quien no es `admin_super` tampoco puede dar ese rol ni cambiar, desactivar o eliminar una cuenta `admin_super`, aunque tenga permiso sobre las cuentas. Nadie puede cambiar su propio rol.
+- Los permisos se guardan en `rol_permiso` y `rol_configurado` (el backend las crea al arrancar). Cada cambio queda en el registro de actividad con lo que se agregó (`+`) y quitó (`-`).
+- Las sesiones abiertas reciben los permisos nuevos en menos de un minuto (la página se recarga sola).
+- Todos pueden actualizar su perfil propio.
+
+El backend revisa el permiso en cada ruta protegida. Cambiar u ocultar un botón en el navegador no concede ni revoca permisos.
 
 ## Ecuaciones de métricas
 
@@ -261,32 +276,32 @@ El backend verifica la sesión y el rol en cada ruta protegida. Cambiar u oculta
 
 ## Rutas de la API
 
-La API local está en `http://localhost:3000`. Las rutas protegidas requieren una sesión iniciada; las operaciones administrativas aplican además permisos por rol.
+La API local está en `http://localhost:3000`. Las rutas protegidas requieren una sesión iniciada; las operaciones administrativas exigen además el permiso indicado entre paréntesis (ver [Roles y permisos](#roles-y-permisos)).
 
 | Método | Ruta | Uso |
 |---|---|---|
 | `POST` | `/login` | Iniciar sesión. |
 | `POST` | `/registro` | Enviar una solicitud de cuenta pendiente. |
-| `GET` | `/yo` | Obtener los datos actuales de la sesión. |
+| `GET` | `/yo` | Obtener los datos actuales de la sesión y los permisos de su rol. |
 | `PUT` | `/perfil` | Actualizar el perfil propio. |
 | `GET` | `/paises` | Consultar países de PRISMA. |
 | `GET` | `/proyectos` | Consultar proyectos Implementados. |
 | `GET` | `/variables` | Listar variables. |
-| `POST` | `/variables` | Crear variable (`admin_super`, `admin`). |
-| `PUT`, `PATCH`, `DELETE` | `/variables/:id` y subrutas | Modificar estado o eliminar (solo `admin_super`). |
+| `POST` | `/variables` | Crear variable (`variables.crear`). |
+| `PUT`, `PATCH`, `DELETE` | `/variables/:id` y subrutas | Editar (`variables.editar`), cambiar estado (`variables.estado`) o eliminar (`variables.eliminar`). |
 | `GET` | `/grupos-globales` | Listar grupos Globales. |
-| `POST` | `/grupos-globales` | Crear grupo (`admin_super`, `admin`). |
-| `PUT`, `DELETE` | `/grupos-globales/:id` | Editar o eliminar grupo (solo `admin_super`). |
+| `POST` | `/grupos-globales` | Crear grupo (`grupos.crear`). |
+| `PUT`, `DELETE` | `/grupos-globales/:id` | Editar (`grupos.editar`) o eliminar grupo (`grupos.eliminar`). |
 | `GET` | `/calculos` | Listar métricas visibles para el rol. |
-| `POST` | `/calculos/previsualizar` | Calcular una ecuación sin guardarla (`admin_super`, `admin`). |
-| `POST`, `PUT`, `DELETE` | `/calculos` y `/calculos/:id` | Crear, editar o eliminar borradores según permisos. |
-| `POST` | `/calculos/:id/enviar` | Enviar un borrador y activarlo. |
-| `PATCH` | `/calculos/:id/activar` o `/desactivar` | Cambiar estado (solo `admin_super`). |
+| `POST` | `/calculos/previsualizar` | Calcular una ecuación sin guardarla (`metricas.borradores`). |
+| `POST`, `PUT`, `DELETE` | `/calculos` y `/calculos/:id` | Crear, editar o eliminar borradores (`metricas.borradores`). |
+| `POST` | `/calculos/:id/enviar` | Enviar un borrador y activarlo (`metricas.enviar`). |
+| `PATCH` | `/calculos/:id/activar` o `/desactivar` | Cambiar estado (`metricas.estado`). |
 | `GET` | `/dashboard/resumen` | Obtener el resumen de resultados. |
 | `GET` | `/dashboard/evolucion-mensual?hasta=AAAA-MM&meses=N&capa=2\|3` | Evolución de cada grupo en los N meses (1 a 12) que terminan en `hasta`. |
 | `GET` | `/tipos-cambio` | Tipos de cambio vigentes desde el dólar, con su origen (`api`, `manual` o `inicial`). |
 | `GET` | `/tipos-cambio/historial?anio=AAAA` | Tipo de cambio guardado en cada mes del año. |
-| `PUT` | `/tipos-cambio/:moneda` | Corregir una tasa del mes en curso (`admin_super`, `admin`). |
+| `PUT` | `/tipos-cambio/:moneda` | Escribir una tasa a mano; solo con `TIPOS_CAMBIO_MANUAL=true` (`tipos_cambio.editar`). |
 | `GET` | `/dashboard/ejecuciones?mes=AAAA-MM&iniciativa=&estatus=&pagina=` | Detalle por ejecución del Resumen (50 por página). |
 | `GET` | `/api/informes` y subrutas | API de informes: ver [API de informes](#api-de-informes). |
 | `GET` | `/api/capas` | Niveles de detalle disponibles. |
@@ -295,17 +310,21 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `GET` | `/api/capas/iniciativa/:proyectoId` | Detalle de una iniciativa. |
 | `POST` | `/dashboard/ejemplos` | Crear dos borradores de demostración para un proyecto `[DEMO]`. |
 | `GET` | `/historial` | Consultar métricas desactivadas. |
-| `GET`, `POST`, `PUT`, `PATCH`, `DELETE` | `/usuarios` y `/usuarios/:id` | Administrar cuentas (solo `admin_super`). |
-| `GET` | `/auditoria` | Consultar el registro de actividad (solo `admin_super`). |
+| `GET`, `POST`, `PUT`, `PATCH` | `/usuarios` y `/usuarios/:id` | Administrar cuentas (`usuarios.gestionar`). |
+| `DELETE` | `/usuarios/:id` | Eliminar una cuenta o rechazar una solicitud (`usuarios.eliminar`). |
+| `GET` | `/roles/permisos` | Roles, catálogo de permisos y lo que tiene cada rol (`usuarios.gestionar` o `roles.editar`). |
+| `PUT` | `/roles/permisos` | Guardar los permisos de los roles (`roles.editar`). |
+| `GET` | `/auditoria`, `/logs-sistema` | Consultar el registro de actividad y los logs (`actividad.ver`). |
 
 ## Tipos de cambio mensuales
 
 El ahorro se calcula en dólares y se convierte a la moneda de cada país con el tipo de cambio **del mes**.
 
-- **Día 1 de cada mes:** MIDAS lee los valores de una API de tipos de cambio (por defecto [ExchangeRate-API](https://www.exchangerate-api.com/), `https://open.er-api.com/v6/latest/USD`, sin clave) y los guarda en `tipo_cambio_mes` como el valor de ese mes. Revisa cada hora, así que el cambio de mes se detecta el mismo día 1.
-- **Al reiniciar el servidor:** si el mes en curso todavía no tiene sus tasas (porque el servidor estaba apagado el día 1 o la API no respondió), las lee en ese momento. Si ya las tiene, no vuelve a llamar a la API.
+- **Cada 24 horas:** MIDAS lee los valores de una API de tipos de cambio (por defecto [ExchangeRate-API](https://www.exchangerate-api.com/), `https://open.er-api.com/v6/latest/USD`, sin clave) y los guarda en `tipo_cambio_mes` como el valor de ese mes. Revisa cada hora: el día 1 guarda las tasas del mes nuevo y, durante el mes, vuelve a leer las que tengan 24 h o más.
+- **Al reiniciar el servidor:** si faltan tasas del mes en curso o la última lectura tiene más de 24 h, las lee en ese momento. Si no, no vuelve a llamar a la API.
 - **Si la API falla:** no se guarda nada, queda un aviso en los logs del sistema y se reintenta a la hora. Mientras tanto se usan las últimas tasas guardadas.
-- **Corrección manual:** un `admin_super` o `admin` puede corregir una tasa en **Editar tipos de cambio**. Queda como el valor del mes (`fuente = manual`) y la lectura automática ya no la reemplaza.
+- **Sin ingreso manual:** los valores salen solo de la API; la página **Tipos de cambio** es de consulta y muestra de dónde salió cada valor. No hay que actualizarlos a mano: el servidor vuelve a leer las tasas del mes cada 24 h (y al reiniciar, si faltan o tienen más de 24 h). Al cerrar el mes queda guardada su última lectura.
+- Para volver a permitir que un administrador las escriba a mano, define `TIPOS_CAMBIO_MANUAL=true` y reinicia. Una tasa escrita a mano queda como el valor del mes (`fuente = manual`) y la lectura automática de cada 24 h no la reemplaza.
 - **Informes de meses pasados:** usan el tipo de cambio guardado en ese mes. Si ese mes no tiene uno, usan el del último mes anterior guardado y, si no hay ninguno, el vigente (`fuente_tasa` lo indica).
 - Para usar otra API (por ejemplo, ExchangeRate-API con clave, o el valor oficial de un banco central), define `TIPOS_CAMBIO_API_URL`. Debe responder en JSON con base USD y las tasas en `rates` o `conversion_rates`. Para escribirlas solo a mano: `TIPOS_CAMBIO_AUTOMATICO=false`.
 
@@ -446,6 +465,7 @@ DashboardPostgres/
 │   ├── ecuaciones.js
 │   ├── capas.js              # niveles de detalle (global y por iniciativa)
 │   ├── tiposCambio.js        # tipo de cambio de cada mes, automático
+│   ├── permisos.js           # catálogo de permisos y permisos de cada rol
 │   ├── informes.js           # API de informes (JSON y CSV)
 │   ├── limpiarDemo.js        # con --confirmar borra datos; revisar antes
 │   ├── crearAdmin.js
@@ -463,7 +483,8 @@ DashboardPostgres/
 │   ├── admin/
 │   │   ├── actividad.html
 │   │   ├── metricas.html
-│   │   └── panel.html
+│   │   ├── panel.html
+│   │   └── usuarios.html     # cuentas y roles y permisos
 │   ├── auth/
 │   │   ├── login.html
 │   │   └── registro.html

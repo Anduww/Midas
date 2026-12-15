@@ -80,7 +80,6 @@ html[data-tema="claro"] .ritmo { border-color: var(--tono); box-shadow: none; }
 html[data-tema="claro"] .mes-tarjeta { background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 10%, transparent), #ffffff); }
 html[data-tema="claro"] .modal-footer { border-color: var(--midas-border); background-color: var(--midas-surface-raised); }
 html[data-tema="claro"] :is(.navbar, .bg-body) { background-color: rgba(255, 255, 255, .92) !important; }
-html[data-tema="claro"] .ahorro-total { background: var(--midas-titulo); box-shadow: 0 6px 20px rgba(5, 151, 170, .25); color: #ffffff; }
 html[data-tema="claro"] .carrusel-puntos span { background: #c9d6df; }
 html[data-tema="claro"] .carrusel-puntos span.activo { background: var(--midas-cyan); }
 html[data-tema="claro"] :is(.transicion-sonda, .transicion-admin) { background: radial-gradient(circle at 50% 45%, rgba(5, 151, 170, .10), transparent 30rem), rgba(238, 243, 247, .98); }
@@ -160,8 +159,16 @@ html[data-tema="claro"] .grafica-barra { background: #0597aa; }
 /* Fondo liso, sin la mancha celeste de arriba */
 html[data-tema="claro"] body,
 html[data-tema="claro"] body.bg-black { background: var(--midas-bg) !important; }
-/* El total: turquesa en vez de una caja negra pesada */
-html[data-tema="claro"] .ahorro-total { background: linear-gradient(120deg, #0597aa, #077a89); box-shadow: 0 8px 22px rgba(5, 151, 170, .22); color: #ffffff; }
+/* El total: el mismo verde a celeste, más profundo para que se lea sobre fondo claro */
+html[data-tema="claro"] .ahorro-total {
+    border-color: rgba(8, 160, 110, .45);
+    background: radial-gradient(ellipse at 50% 0%, rgba(46, 255, 160, .18), transparent 70%), linear-gradient(180deg, #f3fffa, #ddf8ef);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .8) inset, 0 8px 22px rgba(8, 160, 110, .18);
+}
+html[data-tema="claro"] .ahorro-total > span {
+    background-image: linear-gradient(100deg, #057a52 0%, #08a06e 30%, #12c08a 45%, #079a9a 60%, #0597aa 100%);
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .6));
+}
 html[data-tema="claro"] .heroe-ondas { stroke: rgba(5, 151, 170, .10); }
 /* Textos claros que no se leían sobre blanco */
 html[data-tema="claro"] .mes-nota[data-direccion="sube"] { color: var(--midas-verde); }

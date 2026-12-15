@@ -148,6 +148,21 @@ CREATE TABLE IF NOT EXISTS public.metrica_historica (
 );
 
 
+-- ===== Permisos de cada rol (Usuarios > Roles y permisos; el backend también las crea al arrancar) =====
+-- Un rol sin fila en rol_configurado usa los permisos por defecto de backend/permisos.js.
+-- admin_super siempre tiene todos los permisos y no se guarda aquí.
+CREATE TABLE IF NOT EXISTS public.rol_permiso (
+    rol VARCHAR(20) NOT NULL,
+    permiso VARCHAR(40) NOT NULL,
+    PRIMARY KEY (rol, permiso)
+);
+
+CREATE TABLE IF NOT EXISTS public.rol_configurado (
+    rol VARCHAR(20) PRIMARY KEY,
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_por INTEGER
+);
+
 -- ===== Auditoría (sin llaves foráneas; el backend también la crea sola al arrancar) =====
 CREATE TABLE IF NOT EXISTS public.auditoria (
     id             SERIAL PRIMARY KEY,

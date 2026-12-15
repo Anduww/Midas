@@ -1,11 +1,12 @@
 // Tipos de cambio mensuales: 1 US$ = X en cada moneda.
-// El primer día de cada mes MIDAS lee los valores de una API de tipos de cambio y los guarda en
-// public.tipo_cambio_mes como "el valor del mes". También lo revisa en cada reinicio del servidor:
-// si el mes en curso todavía no tiene sus tasas (por ejemplo, el servidor estaba apagado el día 1
-// o la API no respondió), las lee en ese momento. Un valor escrito a mano en el mes nunca se pisa.
+// MIDAS lee los valores de una API de tipos de cambio y los guarda en public.tipo_cambio_mes como
+// "el valor del mes". Se vuelven a leer solos cada 24 h, sin que nadie tenga que pedirlo: al cerrar
+// el mes queda guardada la última lectura de ese mes. Al reiniciar el servidor, si faltan tasas o la
+// última lectura tiene más de 24 h, se leen en ese momento. Un valor escrito a mano nunca se pisa.
 
 const URL_POR_DEFECTO = "https://open.er-api.com/v6/latest/USD"; // ExchangeRate-API, sin clave
-const REVISAR_CADA_MS = 60 * 60 * 1000; // una revisión por hora: así el cambio de mes se detecta el mismo día 1
+const REVISAR_CADA_MS = 60 * 60 * 1000; // una revisión por hora: detecta el cambio de mes y las tasas con 24 h
+const RELEER_CADA_MS = 24 * 60 * 60 * 1000; // una tasa leída de la API se vuelve a leer a las 24 h
 const ESPERA_MAXIMA_MS = 15000;
 const ZONA = "America/Santiago"; // la misma zona con la que PRISMA corta los días
 
@@ -37,12 +38,15 @@ function leerTasas(cuerpo, monedas) {
         const tasa = Number(tasas[moneda]);
         if (Number.isFinite(tasa) && tasa > 0) leidas[moneda] = tasa;
     }
+    // El dólar es la base de la API: siempre 1
+    if (monedas.includes("USD")) leidas.USD = 1;
     const segundos = Number(cuerpo.time_last_update_unix);
     return { tasas: leidas, fecha: Number.isFinite(segundos) && segundos > 0 ? new Date(segundos * 1000) : null };
 }
 
 function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuardar = () => {}, fetch = globalThis.fetch, ahora = () => new Date() }) {
-    const monedasApi = monedas.filter(m => m !== "USD");
+    // También el dólar: la API lo entrega (1, por ser su base) y así queda registrado de dónde y cuándo salió
+    const monedasApi = [...monedas];
     let enCurso = null;
 
     async function consultarApi(url) {
@@ -57,11 +61,18 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
         }
     }
 
-    // Guarda las tasas del mes en curso que falten. Devuelve qué hizo, para el log y las pruebas.
+    // Guarda las tasas del mes en curso que falten y vuelve a leer las de la API con 24 h o más.
+    // Devuelve qué hizo, para el log y las pruebas.
     async function asegurarMes({ url = URL_POR_DEFECTO, motivo = "revision" } = {}) {
-        const mes = mesDe(ahora());
-        const guardadas = await pool.query("SELECT moneda FROM public.tipo_cambio_mes WHERE mes = $1", [mes]);
-        const faltan = monedasApi.filter(m => !guardadas.rows.some(f => f.moneda === m));
+        const instante = ahora();
+        const mes = mesDe(instante);
+        const guardadas = (await pool.query(
+            "SELECT moneda, fuente, guardado_en FROM public.tipo_cambio_mes WHERE mes = $1", [mes])).rows;
+        const faltan = monedasApi.filter(m => {
+            const fila = guardadas.find(f => f.moneda === m);
+            if (!fila) return true;
+            return fila.fuente === "api" && instante - new Date(fila.guardado_en) >= RELEER_CADA_MS;
+        });
         if (!faltan.length) return { mes, estado: "al_dia", guardadas: 0 };
 
         let leido;
@@ -82,10 +93,12 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
         try {
             await cliente.query("BEGIN");
             for (const moneda of nuevas) {
-                // ON CONFLICT DO NOTHING: si alguien la escribió a mano mientras tanto, gana la manual
+                // Solo reemplaza lo que vino de la API: si alguien la escribió a mano mientras tanto, gana la manual
                 const r = await cliente.query(
                     `INSERT INTO public.tipo_cambio_mes (mes, moneda, tasa, fuente, fecha_fuente)
-                     VALUES ($1, $2, $3, 'api', $4) ON CONFLICT (mes, moneda) DO NOTHING`,
+                     VALUES ($1, $2, $3, 'api', $4) ON CONFLICT (mes, moneda)
+                     DO UPDATE SET tasa = EXCLUDED.tasa, fecha_fuente = EXCLUDED.fecha_fuente, guardado_en = NOW(), actualizado_por = NULL
+                     WHERE tipo_cambio_mes.fuente = 'api'`,
                     [mes, moneda, leido.tasas[moneda], leido.fecha]);
                 if (r.rowCount) {
                     await cliente.query(
@@ -114,15 +127,17 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
     }
 
     // Una sola revisión a la vez (el arranque y el reloj pueden coincidir)
-    function revisar(opciones) {
+    function revisar(opciones = {}) {
         if (!enCurso) enCurso = asegurarMes(opciones).finally(() => { enCurso = null; });
         return enCurso;
     }
 
+    const urlApi = (env = process.env) => env.TIPOS_CAMBIO_API_URL || URL_POR_DEFECTO;
+
     // Encendida salvo TIPOS_CAMBIO_AUTOMATICO=false
     function iniciar(env = process.env) {
         if (env.TIPOS_CAMBIO_AUTOMATICO === "false") return false;
-        const url = env.TIPOS_CAMBIO_API_URL || URL_POR_DEFECTO;
+        const url = urlApi(env);
         const tick = motivo => revisar({ url, motivo }).catch(error => console.error("No se pudieron revisar los tipos de cambio:", error.message));
         tick("arranque");
         setInterval(() => tick("revision"), REVISAR_CADA_MS).unref();
@@ -132,4 +147,4 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
     return { revisar, iniciar, asegurarMes };
 }
 
-module.exports = { crearTiposCambio, prepararTablaTiposCambioMes, leerTasas, mesDe, URL_POR_DEFECTO };
+module.exports = { crearTiposCambio, prepararTablaTiposCambioMes, leerTasas, mesDe, URL_POR_DEFECTO, RELEER_CADA_MS };

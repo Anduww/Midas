@@ -4,12 +4,16 @@ const usuario = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const ETIQUETA_ROL = { admin_super: "Admin Super", admin: "Admin", usuario: "Usuario" };
 const ETIQUETA_NIVEL = { info: "Info", warn: "Advertencia", error: "Error" };
 
-if (!token || usuario.rol !== "admin_super") {
+if (!token) {
     window.location.replace("../auth/login.html");
+} else if (!puedeMidas("actividad.ver")) {
+    window.location.replace("panel.html");
 }
 
 const cuerpo = document.getElementById("cuerpo");
 let pagina = 1;
+// Registros por página: se ajustan a los que caben en la pantalla (ajustarFilasActividad)
+const filasPorPagina = { actividad: 10, logs: 15 };
 let totalPaginas = 1;
 let solicitudActual = 0;
 
@@ -67,7 +71,8 @@ async function cargar() {
         desde: document.getElementById("desde").value,
         hasta: document.getElementById("hasta").value,
         orden: document.getElementById("orden").value,
-        pagina: String(pagina)
+        pagina: String(pagina),
+        por_pagina: String(filasPorPagina.actividad)
     });
 
     let respuesta;
@@ -209,7 +214,8 @@ async function cargarLogs() {
         desde: document.getElementById("logDesde").value,
         hasta: document.getElementById("logHasta").value,
         orden: document.getElementById("logOrden").value,
-        pagina: String(paginaLogs)
+        pagina: String(paginaLogs),
+        por_pagina: String(filasPorPagina.logs)
     });
 
     let respuesta;
@@ -294,13 +300,20 @@ async function cargarLogs() {
         if (log.usuario_nombre) usuarioCelda.append(rol);
 
         const detalle = celda(log.detalle);
-        detalle.classList.add("small");
+        detalle.classList.add("small", "log-detalle");
+        if (log.detalle) detalle.title = log.detalle; // texto completo al pasar el mouse
+        const mensaje = celda(log.mensaje);
+        mensaje.classList.add("log-mensaje");
+        if (log.mensaje) mensaje.title = log.mensaje;
+        const origen = celda(log.origen);
+        origen.classList.add("text-nowrap");
+        usuarioCelda.classList.add("text-nowrap");
         tr.append(
             celda(numero),
             celdaFecha(log.creado_en),
             nivel,
-            celda(log.origen),
-            celda(log.mensaje),
+            origen,
+            mensaje,
             detalle,
             usuarioCelda
         );
@@ -367,3 +380,59 @@ document.getElementById("numeroPaginaLogs").addEventListener("keydown", function
     }));
 
 if (token) cargar();
+
+// ---------- Filas que caben en la pantalla ----------
+// En computador y tablet, cada página trae tantos registros como caben: la tabla y la paginación se ven
+// completas sin bajar ni desplazarse, y el recuadro llega justo al borde de abajo.
+function ajustarFilasActividad() {
+    const esLogs = !document.getElementById("panelLogs").classList.contains("d-none");
+    const panel = document.getElementById(esLogs ? "panelLogs" : "panelActividad");
+    const cuerpo = document.getElementById(esLogs ? "cuerpoLogs" : "cuerpo");
+    panel.style.height = ""; panel.style.minHeight = "";
+    cuerpo.querySelectorAll("tr[data-alto-ajustado]").forEach(f => { f.style.height = ""; f.removeAttribute("data-alto-ajustado"); });
+    if (window.innerWidth < 768 || window.innerHeight < 420) return;
+    const filas = [...cuerpo.rows].filter(f => !f.querySelector("td[colspan]"));
+    if (!filas.length) return;
+    const arriba = panel.getBoundingClientRect().top + window.scrollY;
+    // Espacio que la página deja debajo del recuadro (márgenes), para no generar barra de desplazamiento
+    let debajo = parseFloat(getComputedStyle(panel).marginBottom) || 0;
+    for (let e = panel.parentElement; e; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        debajo += (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0) + (e.parentElement ? parseFloat(cs.marginBottom) || 0 : 0);
+    }
+    debajo = Math.max(10, Math.ceil(debajo));
+    const libre = Math.floor(window.innerHeight - arriba - debajo);
+    // Se cuenta con la fila más alta: así ninguna página se pasa del borde de abajo
+    const altoFila = Math.max(...filas.map(f => f.getBoundingClientRect().height));
+    const fijo = panel.getBoundingClientRect().height - cuerpo.getBoundingClientRect().height;
+    const caben = Math.max(3, Math.min(50, Math.floor((libre - fijo) / altoFila)));
+    const clave = esLogs ? "logs" : "actividad";
+    if (caben !== filasPorPagina[clave]) {
+        // Se mantiene a la vista el primer registro que se estaba viendo
+        const primera = ((esLogs ? paginaLogs : pagina) - 1) * filasPorPagina[clave];
+        filasPorPagina[clave] = caben;
+        if (esLogs) { paginaLogs = Math.floor(primera / caben) + 1; cargarLogs(); }
+        else { pagina = Math.floor(primera / caben) + 1; cargar(); }
+        return;
+    }
+    // Si aun así el recuadro se pasa (filas más altas en esta pantalla), se quita una fila
+    if (panel.getBoundingClientRect().height > libre + 1 && filasPorPagina[clave] > 3) {
+        const primera = ((esLogs ? paginaLogs : pagina) - 1) * filasPorPagina[clave];
+        filasPorPagina[clave]--;
+        if (esLogs) { paginaLogs = Math.floor(primera / filasPorPagina[clave]) + 1; cargarLogs(); }
+        else { pagina = Math.floor(primera / filasPorPagina[clave]) + 1; cargar(); }
+        return;
+    }
+    const sobra = libre - panel.getBoundingClientRect().height;
+    if (sobra > 0) filas.forEach(f => { f.style.height = Math.floor(f.getBoundingClientRect().height + sobra / filas.length) + "px"; f.dataset.altoAjustado = ""; });
+    panel.style.minHeight = libre + "px"; // mínimo, no fijo: nunca recorta la paginación
+}
+let ajustePendienteActividad = false;
+function programarAjusteActividad() {
+    if (ajustePendienteActividad) return;
+    ajustePendienteActividad = true;
+    requestAnimationFrame(() => { ajustePendienteActividad = false; ajustarFilasActividad(); });
+}
+window.addEventListener("resize", programarAjusteActividad);
+["cuerpo", "cuerpoLogs"].forEach(id => new MutationObserver(programarAjusteActividad).observe(document.getElementById(id), { childList: true }));
+new MutationObserver(programarAjusteActividad).observe(document.getElementById("panelLogs"), { attributes: true, attributeFilter: ["class"] });

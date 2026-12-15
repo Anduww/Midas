@@ -29,9 +29,17 @@ function usuarioGuardado() {
     }
 }
 
+// data-required-role="rol" exige ese rol; data-required-permiso="a b" exige al menos uno de esos permisos
+// (Admin Super los tiene todos)
 function rolPermitido(usuario) {
     const rolRequerido = document.documentElement.dataset.requiredRole;
-    return !rolRequerido || (usuario && usuario.rol === rolRequerido);
+    const permisosRequeridos = (document.documentElement.dataset.requiredPermiso || "").split(/\s+/).filter(Boolean);
+    if (rolRequerido && !(usuario && usuario.rol === rolRequerido)) return false;
+    if (!permisosRequeridos.length) return true;
+    if (!usuario) return false;
+    if (usuario.rol === "admin_super") return true;
+    const lista = Array.isArray(usuario.permisos) ? usuario.permisos : [];
+    return permisosRequeridos.some(clave => lista.includes(clave));
 }
 
 async function validarAccesoProtegido() {

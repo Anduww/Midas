@@ -1,7 +1,7 @@
 const API_METRICAS = window.MIDAS_API || "http://localhost:3000";
 const tokenMetricas = sessionStorage.getItem("token");
 const usuarioMetricas = JSON.parse(sessionStorage.getItem("usuario")) || {};
-const puedeDesactivarMetricas = usuarioMetricas.rol === "admin_super";
+const puedeDesactivarMetricas = puedeMidas("metricas.estado");
 const cuerpoMetricas = document.getElementById("cuerpo");
 const POR_PAGINA = 10;
 let metricasActivas = [];
