@@ -173,3 +173,8 @@ html[data-tema="claro"] .selector-lista-opcion { color: #12263a; }
 html[data-tema="claro"] .selector-lista-opcion:hover, html[data-tema="claro"] .selector-lista-opcion.activa { background: rgba(8, 150, 180, .12); color: #0b1d2c; }
 html[data-tema="claro"] .selector-lista-codigo { border-color: rgba(8, 120, 150, .35); color: #0a7d93; }
 .selector-lista-opcion .selector-lista-codigo { min-width: 10.5em; text-align: center; }
+
+/* Período del mes en el Detalle por iniciativa: desde el reinicio del mes hasta hoy */
+.iniciativa-periodo { display: flex; align-items: flex-start; gap: .4rem; margin: -.15rem 0 .55rem; color: var(--midas-muted); font-size: .8rem; line-height: 1.35; }
+.iniciativa-periodo:empty { display: none; }
+.iniciativa-periodo i { color: var(--midas-cyan, #00d9e8); }

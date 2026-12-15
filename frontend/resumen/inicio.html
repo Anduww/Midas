@@ -24,7 +24,7 @@
         }
     </script>
     <link href="../css/tema-claro.css?v=20261208-datos" rel="stylesheet">
-    <link href="../css/responsivo.css?v=20261208-datos" rel="stylesheet">
+    <link href="../css/responsivo.css?v=20261215-anual" rel="stylesheet">
 </head>
 <body>
     <div class="transicion-sonda" role="status" aria-live="polite">
@@ -137,7 +137,24 @@
                     <p class="nota ahorro-pie"><span data-i18n="notaRitmos"></span> <span id="notaTasaCambio"></span></p>
                 </section>
 
-                <section class="panel mes-bloque" aria-labelledby="tituloMes">
+                <section id="bloqueAnio" class="panel mes-bloque anio-bloque" aria-labelledby="tituloAnio">
+                    <div class="mes-encabezado">
+                        <h2 id="tituloAnio">—</h2>
+                        <label class="mes-selector">
+                            <i class="bi bi-calendar3" aria-hidden="true"></i>
+                            <span class="visually-hidden" data-i18n="anioAria">Año a consultar</span>
+                            <select id="selectorAnio" class="form-select form-select-sm"></select>
+                        </label>
+                    </div>
+                    <div class="mes-tarjetas">
+                        <article class="mes-tarjeta mes-tarjeta-ahorro" data-categoria="ahorro"><i class="bi bi-cash-coin" aria-hidden="true"></i><div class="etiqueta" data-i18n="anioAhorro">Ahorro generado en el año</div><strong class="mes-valor">—</strong><span class="mes-acumulado nota"></span><span class="mes-nota nota"></span></article>
+                        <article class="mes-tarjeta" data-categoria="ejecuciones"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i><div class="etiqueta" data-i18n="anioEjecuciones">Ejecuciones del año</div><strong class="mes-valor">—</strong><span class="mes-acumulado nota"></span><span class="mes-nota nota"></span></article>
+                        <article class="mes-tarjeta mes-tarjeta-horas" data-categoria="horas"><i class="bi bi-clock-history" aria-hidden="true"></i><div class="etiqueta" data-i18n="anioHoras">Horas hombre ahorradas en el año</div><strong class="mes-valor">—</strong><span class="mes-acumulado nota"></span><span class="mes-nota nota"></span></article>
+                        <article class="mes-tarjeta mes-tarjeta-playbooks" data-categoria="playbooks"><i class="bi bi-diagram-3" aria-hidden="true"></i><div class="etiqueta" data-i18n="anioPlaybooks">Playbooks ejecutados en el año</div><strong class="mes-valor">—</strong><span class="mes-acumulado nota"></span><span class="mes-nota nota"></span></article>
+                    </div>
+                    <p id="estadoAnio" class="nota mes-pie"></p>
+                </section>
+                <section id="bloqueMes" class="panel mes-bloque" aria-labelledby="tituloMes">
                     <div class="mes-encabezado">
                         <h2 id="tituloMes">—</h2>
                         <label class="mes-selector">
@@ -277,7 +294,7 @@
         </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../js/resumen/idiomas.js?v=20261215-tasas"></script>
-    <script src="../js/resumen/inicio.js?v=20261208-datos"></script>
+    <script src="../js/resumen/idiomas.js?v=20261215-anual"></script>
+    <script src="../js/resumen/inicio.js?v=20261215-anual"></script>
 </body>
 </html>

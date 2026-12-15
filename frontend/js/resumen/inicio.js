@@ -23,6 +23,8 @@ const estado = {
     horas: undefined,
     mesSeleccionado: "",
     meses: new Map(), // "2026-01" -> { cargando, error, actual, anterior }
+    anioSeleccionado: null,
+    anios: new Map(), // 2026 -> { cargando, error, actual, anterior, hastaMes }
     tiposCambio: null,
     inicioContador: null,
     ejecucionesPrisma: null,
@@ -579,8 +581,7 @@ function resumenIniciativa(proyecto) {
         { icono: "bi-person-check", etiqueta: t("ejecHorasMes"), valor: mes?.horas ?? null, categoria: "horas" },
         { icono: "bi-stopwatch", etiqueta: t("ejecMinutosMes"), valor: mes?.minutos ?? null, decimales: 0, sufijo: " min" },
         { icono: "bi-play-circle", etiqueta: t("ejecucionesMesCorto"), valor: mes ? mes.total : 0, decimales: 0 },
-        { icono: "bi-check-circle", etiqueta: t("ejecExitosas"), valor: mes ? mes.exitosas : 0, decimales: 0 },
-        { icono: "bi-box-seam", etiqueta: t("ejecUnidades"), valor: mes ? mes.cantidad : null, decimales: 0 }
+        { icono: "bi-check-circle", etiqueta: t("ejecExitosas"), valor: mes ? mes.exitosas : 0, decimales: 0 }
     ] : [];
     return {
         clave: datos.codigo || datos.nombre,
@@ -588,6 +589,29 @@ function resumenIniciativa(proyecto) {
         resto: resultados.filter(r => r !== principal),
         ahorro: principal && principal.valor !== null ? principal.valor : null
     };
+}
+
+// Período que cubren las cifras del mes: desde el reinicio del mes (día 1) hasta el último día completo
+function textoPeriodoMes() {
+    const e = estado.ejecucionesMes;
+    if (!e || !e.mes) return "";
+    const { anio, mes } = mesDeClave(e.mes);
+    const fecha = dia => new Date(anio, mes - 1, dia).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
+    if (e.mes !== e.mes_actual) return t("periodoMesCerrado", { inicio: fecha(1), fin: fecha(e.dias_mes) });
+    const hoy = (e.dias_transcurridos || 0) + 1;
+    if (hoy <= 1) return t("periodoPrimerDia", { inicio: fecha(1) });
+    return t("periodoMesCurso", { inicio: fecha(1), fin: fecha(hoy - 1), hoy: hoy, dias: e.dias_mes });
+}
+
+function bloquePeriodoMes() {
+    const texto = textoPeriodoMes();
+    const p = crear("p", "iniciativa-periodo");
+    if (!texto) return p;
+    const i = document.createElement("i");
+    i.className = "bi bi-calendar-check";
+    i.setAttribute("aria-hidden", "true");
+    p.append(i, crear("span", "", texto));
+    return p;
 }
 
 function pintarResultadosPorProyecto(metricas, idContenedor) {
@@ -679,7 +703,7 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
         }
         if (item.sinEjecuciones) {
             const bloque = crear("div", "iniciativa-mes");
-            bloque.append(crear("h3", "", t("ejecucionesDelMes", { mes: nombreMes(estado.ejecucionesMes.mes) })),
+            bloque.append(crear("h3", "", t("ejecucionesDelMes", { mes: nombreMes(estado.ejecucionesMes.mes) })), bloquePeriodoMes(),
                 crear("p", "iniciativa-sin-ejecuciones", item.ultimoMes
                     ? t("sinEjecucionesMes", { mes: nombreMes(estado.ejecucionesMes.mes), ultimo: nombreMes(item.ultimoMes) })
                     : t("sinEjecucionesNunca")));
@@ -687,7 +711,7 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
         }
         if (item.rapidos.length) {
             const bloque = crear("div", "iniciativa-mes");
-            bloque.append(crear("h3", "", t("ejecucionesDelMes", { mes: nombreMes(estado.ejecucionesMes.mes) })));
+            bloque.append(crear("h3", "", t("ejecucionesDelMes", { mes: nombreMes(estado.ejecucionesMes.mes) })), bloquePeriodoMes());
             const fila = crear("div", "proyecto-rapidos");
             item.rapidos.forEach(r => {
                 const dato = crear("div", "proyecto-rapido" + (r.categoria === "ahorro" ? " proyecto-rapido-ahorro" : ""));
@@ -811,7 +835,8 @@ async function cargarEjecucionesMes() {
         if (respuesta.status === 401) return cerrarSesionVencida();
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const datos = await respuesta.json();
-        estado.ejecucionesMes = { mes: datos.mes, por_iniciativa: datos.por_iniciativa, ultimo_mes: datos.ultimo_mes_por_iniciativa || {} };
+        estado.ejecucionesMes = { mes: datos.mes, mes_actual: datos.mes_actual, dias_mes: datos.dias_mes, dias_transcurridos: datos.dias_transcurridos,
+            ultima_lectura: datos.ultima_lectura, por_iniciativa: datos.por_iniciativa, ultimo_mes: datos.ultimo_mes_por_iniciativa || {} };
         if (vistaIniciativas.idContenedor) pintarResultadosPorProyecto(vistaIniciativas.metricas, vistaIniciativas.idContenedor);
     } catch (error) {
         console.warn("No se pudieron cargar las ejecuciones del mes:", error);
@@ -1262,7 +1287,7 @@ function pintarMes() {
     const horasSerieAnterior = serie.find(mes => claveMes(mes) === mesAnterior(clave));
     document.getElementById("estadoMes").textContent = datos.cargando ? t("cargandoMes") : datos.error ? t("errorMes") : t("mesPie");
 
-    document.querySelectorAll(".mes-tarjeta").forEach(tarjeta => {
+    document.querySelectorAll("#bloqueMes .mes-tarjeta").forEach(tarjeta => {
         const categoria = tarjeta.dataset.categoria;
         let valor = datos.actual?.[categoria] ?? null;
         let previo = datos.anterior?.[categoria] ?? null;
@@ -1293,6 +1318,125 @@ function pintarMes() {
             nota.dataset.direccion = cambio > 0.05 ? "sube" : cambio < -0.05 ? "baja" : "igual";
             nota.textContent = t("vsMesAnterior", {
                 cambio: (cambio > 0 ? "+" : "") + cambio.toLocaleString(locale(), { maximumFractionDigits: 1 }) + " %"
+            });
+        }
+    });
+}
+
+// ---------- Comparación anual (va primero en el Detalle global) ----------
+// Lo generado en el año = acumulado al cierre del último mes − acumulado al cierre del año anterior.
+// El año en curso se compara con el mismo período del año anterior (de enero al mismo mes).
+function aniosDisponibles() {
+    const actual = new Date().getFullYear();
+    return [...new Set([...mesesDisponibles().map(clave => mesDeClave(clave).anio), actual])].filter(a => a <= actual).sort();
+}
+
+function ultimoMesDelAnio(anio) {
+    const hoy = new Date();
+    return anio === hoy.getFullYear() ? hoy.getMonth() + 1 : 12;
+}
+
+function pintarSelectorAnio() {
+    const anios = aniosDisponibles();
+    if (!anios.includes(estado.anioSeleccionado)) estado.anioSeleccionado = anios[anios.length - 1];
+    const select = document.getElementById("selectorAnio");
+    select.replaceChildren(...[...anios].reverse().map(anio => {
+        const opcion = crear("option", "", String(anio));
+        opcion.value = String(anio);
+        opcion.selected = anio === estado.anioSeleccionado;
+        return opcion;
+    }));
+}
+
+document.getElementById("selectorAnio").addEventListener("change", evento => {
+    estado.anioSeleccionado = Number(evento.target.value);
+    pintarAnio();
+});
+
+// Acumulado al cierre del año anterior (base) y al cierre del mes "hasta"
+async function acumuladosHasta(clave, meses) {
+    const respuesta = await fetch(API_INICIO + "/dashboard/evolucion-mensual?hasta=" + clave + "&meses=" + meses + "&capa=3", {
+        headers: { Authorization: "Bearer " + tokenInicio },
+        signal: AbortSignal.timeout(90000)
+    });
+    if (!respuesta.ok) throw new Error("error " + respuesta.status);
+    const datos = await respuesta.json();
+    const resultados = datos.resultados || [];
+    return {
+        base: datos.base ? totalesPorCategoria(datos.grupos, datos.base) : null,
+        fin: resultados.length ? totalesPorCategoria(datos.grupos, resultados[resultados.length - 1]) : {}
+    };
+}
+
+// Horas de la serie mensual de PRISMA, por si no hay un grupo de horas
+function horasDeSerie(anio, hastaMes) {
+    const serie = estado.horas?.disponible && Array.isArray(estado.horas.meses) ? estado.horas.meses : [];
+    const meses = serie.filter(m => m.anio === anio && m.mes <= hastaMes);
+    return meses.length ? meses.reduce((total, m) => total + (Number(m.horas) || 0), 0) : null;
+}
+
+async function cargarAnio(anio) {
+    if (estado.anios.has(anio)) return;
+    estado.anios.set(anio, { cargando: true });
+    const hastaMes = ultimoMesDelAnio(anio);
+    const mm = String(hastaMes).padStart(2, "0");
+    try {
+        const [este, anterior] = await Promise.all([acumuladosHasta(anio + "-" + mm, hastaMes), acumuladosHasta((anio - 1) + "-" + mm, hastaMes)]);
+        estado.anios.set(anio, {
+            hastaMes,
+            acumulado: este.fin,
+            actual: generadoEnMes(este.fin, este.base),
+            anterior: generadoEnMes(anterior.fin, anterior.base)
+        });
+    } catch (error) {
+        console.error("No se pudo cargar el año " + anio + ":", error);
+        estado.anios.set(anio, { error: true, hastaMes });
+    }
+    if (estado.anioSeleccionado === anio) pintarAnio();
+}
+
+function pintarAnio() {
+    const anio = estado.anioSeleccionado;
+    if (!anio) return;
+    const enCurso = anio === new Date().getFullYear();
+    document.getElementById("tituloAnio").textContent = t("tituloAnio", { anio });
+    const datos = estado.anios.get(anio);
+    if (!datos) {
+        cargarAnio(anio);
+        return pintarAnio();
+    }
+    const hastaMes = datos.hastaMes || ultimoMesDelAnio(anio);
+    // Nombre del mes tal como va dentro de una frase ("enero" en español, "January" en inglés)
+    const mesEnFrase = mes => new Date(anio, mes - 1, 1).toLocaleDateString(locale(), { month: "long" });
+    const periodo = enCurso ? t("periodoAnio", { desde: mesEnFrase(1), hasta: mesEnFrase(hastaMes) }) : "";
+    document.getElementById("estadoAnio").textContent = datos.cargando ? t("cargandoAnio") : datos.error ? t("errorAnio")
+        : enCurso ? t("anioPieCurso", { periodo, anterior: anio - 1 }) : t("anioPie", { anterior: anio - 1 });
+
+    document.querySelectorAll("#bloqueAnio .mes-tarjeta").forEach(tarjeta => {
+        const categoria = tarjeta.dataset.categoria;
+        let valor = datos.actual?.[categoria] ?? null;
+        let previo = datos.anterior?.[categoria] ?? null;
+        if (categoria === "horas" && valor === null) {
+            valor = horasDeSerie(anio, hastaMes);
+            previo = horasDeSerie(anio - 1, hastaMes);
+        }
+        tarjeta.querySelector(".mes-valor").textContent = datos.cargando ? "…" : formatoCategoria(categoria, valor);
+        tarjeta.querySelector(".mes-acumulado").textContent = datos.cargando || datos.error || !previo
+            ? "" : t("anioAnteriorValor", { anio: anio - 1, valor: formatoCategoria(categoria, previo) });
+        const nota = tarjeta.querySelector(".mes-nota");
+        nota.removeAttribute("data-direccion");
+        if (datos.cargando || datos.error) {
+            nota.textContent = "";
+        } else if (valor === null) {
+            nota.textContent = t("sinDatoAnio");
+        } else if (!previo) {
+            nota.textContent = t("sinAnioAnterior", { anio: anio - 1 });
+        } else {
+            const cambio = (valor - previo) / Math.abs(previo) * 100;
+            nota.dataset.direccion = cambio > 0.05 ? "sube" : cambio < -0.05 ? "baja" : "igual";
+            nota.textContent = t(enCurso ? "vsAnioAnteriorPeriodo" : "vsAnioAnterior", {
+                cambio: (cambio > 0 ? "+" : "") + cambio.toLocaleString(locale(), { maximumFractionDigits: 1 }) + " %",
+                anio: anio - 1
             });
         }
     });
@@ -1348,6 +1492,8 @@ function actualizarIndicadores(metricas, proyectosPrisma, horas) {
         : t("sinEjecucionesPrisma");
 
     pintarRitmos(encontrados.ahorro ? totales.ahorro : null);
+    pintarSelectorAnio();
+    pintarAnio();
     pintarSelectorMes();
     pintarMes();
     pintarResultadosPorProyecto(metricasPorIniciativa, "resultadosPorProyecto");
@@ -1481,6 +1627,7 @@ async function cargarResumen() {
     ultimaCarga = Date.now();
     // Los meses se vuelven a pedir con cada actualización
     estado.meses.clear();
+    estado.anios.clear();
     const habiaCache = cargarCacheResumen();
     actualizarEstadoResumen(habiaCache ? "estadoActualizando" : "estadoCargando");
     try {
