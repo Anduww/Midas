@@ -2,14 +2,14 @@
 // el servidor los guarda al comenzar cada mes (quedan fijos todo el mes) y todos los usuarios los ven.
 // Escribirlos a mano solo aparece si el servidor lo habilita (TIPOS_CAMBIO_MANUAL=true).
 const API_TASAS = window.MIDAS_API || "http://localhost:3000";
-const tokenTasas = sessionStorage.getItem("token");
+const sesionTasas = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuarioTasas = JSON.parse(sessionStorage.getItem("usuario") || "{}");
 const puedeEditar = puedeMidas("tipos_cambio.editar");
 const idioma = Object.hasOwn(IDIOMAS_RESUMEN, localStorage.getItem("midas.idioma")) ? localStorage.getItem("midas.idioma") : "es";
 const monedaElegida = localStorage.getItem("midas.moneda") || "USD";
 let tipos = null;
 
-if (!tokenTasas) window.location.replace("../auth/login.html");
+if (!sesionTasas) window.location.replace("../auth/login.html");
 
 function t(clave, datos = {}) {
     const texto = TEXTOS_RESUMEN[idioma][clave] ?? TEXTOS_RESUMEN.es[clave] ?? clave;
@@ -110,7 +110,7 @@ async function guardarTasa(codigo, valor, boton) {
     try {
         const respuesta = await fetch(API_TASAS + "/tipos-cambio/" + codigo, {
             method: "PUT",
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + tokenTasas },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ tasa: Number(valor) })
         });
         const datos = await respuesta.json().catch(() => ({}));
@@ -130,7 +130,7 @@ async function guardarTasa(codigo, valor, boton) {
 
 async function cargar() {
     try {
-        const respuesta = await fetch(API_TASAS + "/tipos-cambio", { headers: { Authorization: "Bearer " + tokenTasas } });
+        const respuesta = await fetch(API_TASAS + "/tipos-cambio");
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         tipos = await respuesta.json();
     } catch (error) {
@@ -148,7 +148,7 @@ const historiales = new Map(); // año -> meses
 async function cargarHistorial(anio) {
     if (historiales.has(anio)) return historiales.get(anio);
     try {
-        const respuesta = await fetch(API_TASAS + "/tipos-cambio/historial?anio=" + anio, { headers: { Authorization: "Bearer " + tokenTasas } });
+        const respuesta = await fetch(API_TASAS + "/tipos-cambio/historial?anio=" + anio);
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const meses = (await respuesta.json()).meses || [];
         historiales.set(anio, meses);
@@ -332,4 +332,4 @@ document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("ari
 avisar(t("ayudaMonedasApi"));
 pintar();
 mostrarVista();
-if (tokenTasas) cargar();
+if (sesionTasas) cargar();

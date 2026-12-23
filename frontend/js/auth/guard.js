@@ -12,11 +12,11 @@ function mostrarPaginaProtegida() {
     document.documentElement.style.visibility = "";
 }
 
-// Solo se cierra la sesión cuando el servidor dice que el token ya no sirve (401)
+// Solo se cierra la sesión cuando el servidor dice que la sesión ya no sirve (401)
 function irALoginPorAcceso() {
     if (redireccionAccesoEnCurso) return;
     redireccionAccesoEnCurso = true;
-    sessionStorage.removeItem("token");
+    midasCerrarSesion();
     sessionStorage.removeItem("usuario");
     window.location.replace("../auth/login.html");
 }
@@ -44,8 +44,7 @@ function rolPermitido(usuario) {
 
 async function validarAccesoProtegido() {
     const validacion = ++validacionAccesoActual;
-    const token = sessionStorage.getItem("token");
-    if (!token) {
+    if (!sessionStorage.getItem("usuario")) {
         irALoginPorAcceso();
         return;
     }
@@ -57,7 +56,6 @@ async function validarAccesoProtegido() {
     let respuesta;
     try {
         respuesta = await fetch(API_GUARD + "/yo", {
-            headers: { Authorization: "Bearer " + token },
             cache: "no-store"
         });
     } catch (error) {

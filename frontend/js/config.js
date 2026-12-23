@@ -5,6 +5,12 @@ window.MIDAS_API = window.MIDAS_API || (location.protocol === "file:" ? "http://
     : location.port === "5500" ? location.protocol + "//" + location.hostname + ":3000"
     : location.origin);
 
+// El token de sesión vive en una cookie HttpOnly que el JavaScript no puede borrar: se pide al servidor que la elimine.
+// keepalive deja que la petición termine aunque la página cambie a la pantalla de inicio de sesión.
+window.midasCerrarSesion = function () {
+    fetch(window.MIDAS_API + "/logout", { method: "POST", keepalive: true }).catch(() => {});
+};
+
 // Servidor caído: si MIDAS se apaga con la página abierta:
 //  - Entregada por el propio backend (puerto 3000): se recarga y el navegador muestra su propio error
 //    ("No se puede acceder a este sitio", ERR_CONNECTION_REFUSED), igual que si la URL no existiera.
@@ -66,7 +72,8 @@ window.MIDAS_API = window.MIDAS_API || (location.protocol === "file:" ? "http://
 
     // Cualquier petición de la página que falle por red avisa de inmediato, sin esperar al siguiente chequeo
     const fetchOriginal = window.fetch.bind(window);
-    window.fetch = (...args) => fetchOriginal(...args).catch(error => {
+    // Con la página en otro origen (Live Server) la cookie de sesión solo viaja si la petición lo pide
+    window.fetch = (recurso, opciones) => fetchOriginal(recurso, mismoOrigen ? opciones : { credentials: "include", ...opciones }).catch(error => {
         if (error instanceof TypeError) comprobar();
         throw error;
     });

@@ -5,10 +5,33 @@ const inputPassword = document.getElementById("password");
 const boton = document.getElementById("btnLogin");
 const formulario = document.getElementById("formLogin");
 let loginEnCurso = false;
+let bloqueado = false; // true mientras corre la cuenta regresiva de un bloqueo
 
 // Limpieza: borra cualquier sesión vieja que haya quedado en localStorage
-localStorage.removeItem("token");
+localStorage.removeItem("token"); // versiones anteriores guardaban el token en el navegador
+sessionStorage.removeItem("token");
 localStorage.removeItem("usuario");
+
+// Tras un bloqueo, el botón queda desactivado con la cuenta regresiva
+function esperarDesbloqueo(segundos) {
+    const fin = Date.now() + segundos * 1000;
+    boton.disabled = true;
+    bloqueado = true;
+    const pintar = () => {
+        const falta = Math.ceil((fin - Date.now()) / 1000);
+        if (falta <= 0) {
+            window.clearInterval(reloj);
+            bloqueado = false;
+            boton.disabled = false;
+            boton.textContent = "Iniciar sesión";
+            return;
+        }
+        const h = Math.floor(falta / 3600), m = Math.floor(falta % 3600 / 60), sg = falta % 60;
+        boton.textContent = "Reintenta en " + (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sg).padStart(2, "0");
+    };
+    const reloj = window.setInterval(pintar, 1000);
+    pintar();
+}
 
 async function iniciarSesion(evento) {
     evento.preventDefault();
@@ -37,17 +60,17 @@ async function iniciarSesion(evento) {
         // (naranja y más duradera para cuenta desactivada, roja para los demás errores)
         if (!respuesta.ok) {
             mostrarToast(data.mensaje || "No se pudo iniciar sesión. Revisa tus credenciales e inténtalo de nuevo.",
-                data.codigo === "DESACTIVADA" ? "aviso" : "error");
+                ["DESACTIVADA", "BLOQUEADO"].includes(data.codigo) ? "aviso" : "error");
+            if (data.codigo === "BLOQUEADO" && data.segundos > 0) esperarDesbloqueo(data.segundos);
             return;
         }
 
-        if (!data.token || !data.usuario || typeof data.usuario !== "object") {
+        if (!data.usuario || typeof data.usuario !== "object") {
             mostrarToast("El servidor respondió sin los datos de sesión esperados.", "error");
             return;
         }
 
-        // Guardar la sesión (solo dura mientras la pestaña esté abierta) y pasar al dashboard
-        sessionStorage.setItem("token", data.token);
+        // El token ya viene en una cookie HttpOnly; aquí solo se guardan los datos del usuario (solo duran mientras la pestaña esté abierta) y pasar al dashboard
         sessionStorage.setItem("usuario", JSON.stringify(data.usuario));
         sessionStorage.setItem("midas.transicionInicio", "1");
         document.getElementById("transicionSonda").classList.add("conectando");
@@ -61,8 +84,10 @@ async function iniciarSesion(evento) {
     } finally {
         if (window.location.pathname.endsWith("/login.html") && loginEnCurso) {
             loginEnCurso = false;
-            boton.disabled = false;
-            boton.textContent = "Iniciar sesión";
+            if (!bloqueado) {
+                boton.disabled = false;
+                boton.textContent = "Iniciar sesión";
+            }
         }
     }
 }
