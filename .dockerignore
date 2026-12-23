@@ -1,0 +1,11 @@
+**/node_modules
+**/.env
+**/.env.*
+**/*.env
+.git
+respaldos
+logs
+docs
+database/*.sql
+backend/_*.js
+backend/test

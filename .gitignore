@@ -4,8 +4,9 @@ export_bd_prisma_postgres.sql
 prisma_demo_seed.sql
 respaldos/
 
-# Secretos y configuración local (backend/.env_example sí se versiona)
+# Secretos y configuración local (las plantillas .env_example y .env.docker.example sí se versionan)
 .env.*
+!.env.docker.example
 *.env
 *.pem
 *.key
@@ -20,7 +21,33 @@ respaldos/
 *.backup
 *.bak
 *.log
+logs/
 
 # Editor y documentos internos de arquitectura
 .vscode/
 docs/architecture/
+
+# Instrucciones y configuración local de Claude Code (personales, no van al repositorio)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Scripts de un solo uso: cargan datos de ejemplo o de prueba (empiezan con guion bajo)
+backend/_*.js
+
+# Respaldos y material de trabajo local
+Midas-respaldos/
+*.sql.bak
+*.tmp
+*.swp
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+
+# Resultados de pruebas y dependencias
+coverage/
+.nyc_output/
+npm-debug.log*
