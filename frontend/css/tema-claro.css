@@ -115,7 +115,7 @@ html[data-tema="claro"] :is(.encabezado h1, .heroe-valor, .heroe-caja-valor, .bo
     .ahorro-titulo, .ritmo strong, .mes-valor, .seccion-titulo, .metrica-valor, .panel-titulo, .grafica-valor, .indicador-valor, .proyecto h2, .resumen-resultado-fila strong,
     .moneda-opcion-nombre, .panel-tasas-accion, .panel-tasas-volver, .tabla-tasas tbody th, .transicion-sonda-titulo, .transicion-admin-titulo,
     .admin-cifra, .admin-titulo h2, .panel-cabecera h2, .nav-panel .nav-link:hover, .nav-panel .nav-link.active, .vista-admin .admin-nombre, .admin-editor h3, .pasos strong,
-    .recuadro-titulo, .metrica-bloque-titulo, .revision-datos dd, .vista-admin .comparacion-mensual-tabla tbody th, .vista-admin .comparacion-mensual-tabla tbody td,
+    .recuadro-titulo, .metrica-bloque-titulo, .elementos-titulo-variables, .revision-datos dd, .vista-admin .comparacion-mensual-tabla tbody th, .vista-admin .comparacion-mensual-tabla tbody td,
     .actividad-encabezado h1, .vista-admin td.actividad-accion, .elementos-pestana:hover, .elementos-pestana.active, .elemento-nombre, #chipsOperadores .btn:hover,
     .encabezado-texto h1, .perfil-iniciales, .perfil-nombre, .perfil-rol-titulo, .perfil-panel-titulo h2, .nav-pills .nav-link:hover, .auth-title) {
     color: var(--midas-titulo);
@@ -204,6 +204,7 @@ html[data-tema="claro"] .ejec-fallida, html[data-tema="claro"] .ejec-mal { color
 html[data-tema="claro"] :is(.ejec-parcial, .ejec-cancelada, .ejec-timeout) { color: var(--midas-ambar); }
 html[data-tema="claro"] .ejec-ver { border-color: #9fd3dc; color: var(--midas-acento); }
 html[data-tema="claro"] .ejec-detalle pre { background: #eef3f7; }
+html[data-tema="claro"] .ejec-calculo .ejec-calculo-total .ejec-calculo-resultado { color: #128a45; }
 html[data-tema="claro"] .ejec-cuenta { background: #e6edf2; }
 html[data-tema="claro"] .iniciativas-chip[aria-pressed="true"], html[data-tema="claro"] .iniciativa-ver-ejecuciones { border-color: #7fcbd6; background: #e3f4f7; color: var(--midas-acento); }
 html[data-tema="claro"] .iniciativa-item[aria-selected="true"] { border-color: #7fcbd6; background: #e3f4f7; }
@@ -214,3 +215,22 @@ html[data-tema="claro"] .ejec-indicadores > .ejec-tono-ahorro { background: #e8f
 html[data-tema="claro"] .proyecto-rapido-ahorro { background: #e8f7ef; }
 html[data-tema="claro"] .ejec-ahorro { color: #138a4a; }
 html[data-tema="claro"] .mes-nota[data-direccion="baja"] { color: #c23b3b; }
+
+/* Historial de tipos de cambio */
+html[data-tema="claro"] :is(.hist-tarjeta, .hist-mes, .hist-resumen) { background: linear-gradient(165deg, color-mix(in srgb, var(--tono) 10%, transparent), #ffffff); }
+html[data-tema="claro"] :is(.hist-valor, .hist-resumen-valor, .hist-mes-nombre, .hist-titulo) { color: var(--midas-titulo); }
+html[data-tema="claro"] .hist-punto { stroke: #ffffff; }
+
+/* Ventana de idioma e icono de la moneda */
+html[data-tema="claro"] .ventana-idioma { border-color: var(--midas-border); background: #ffffff; color: var(--midas-text); }
+html[data-tema="claro"] .ventana-idioma .modal-title { color: var(--midas-titulo); }
+html[data-tema="claro"] .ventana-idioma .btn-close { filter: none; }
+html[data-tema="claro"] .boton-moneda > i:first-child { background: rgba(5, 151, 170, .1); color: var(--midas-titulo); }
+html[data-tema="claro"] .ventana-idioma .modal-header { background: transparent; border-bottom-color: var(--midas-border); }
+html[data-tema="claro"] .ventana-idioma .panel-tasas-base { background: #e9f6f8; color: var(--midas-text); }
+html[data-tema="claro"] .ventana-idioma .moneda-opcion-nombre { color: var(--midas-titulo); }
+
+/* Detalle anual */
+html[data-tema="claro"] .anual-grupo strong, html[data-tema="claro"] .anual-total-fila strong, html[data-tema="claro"] .ag-valor { color: var(--midas-titulo); fill: var(--midas-titulo); }
+html[data-tema="claro"] .anual-grupo > i { background: rgba(5, 151, 170, .1); color: var(--midas-acento); }
+html[data-tema="claro"] .ag-punto { fill: #ffffff; }

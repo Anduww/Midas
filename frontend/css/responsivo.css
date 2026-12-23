@@ -73,7 +73,7 @@ img, svg, video, canvas { max-width: 100%; }
 .ejec-panel { padding: var(--espacio-panel); }
 .ejec-marco { max-height: clamp(18rem, calc(100dvh - 10rem), 32rem); }
 /* 8 cifras del mes: valores arriba, conteos abajo (4 + 4); 2 columnas en celular */
-.ejec-indicadores { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ejec-indicadores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 991.98px) { .ejec-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ejec-indicadores > .ejec-tono-valor { border-color: rgba(23, 199, 230, .35); }
 .ejec-indicadores > .ejec-tono-valor > i { color: #17c7e6; }
@@ -84,7 +84,8 @@ img, svg, video, canvas { max-width: 100%; }
 .filtros { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .filtros > :last-child { align-self: end; }
 .admin-encabezado, .admin-cuerpo { padding-inline: var(--espacio-panel); }
-.elementos-lista { max-height: clamp(14rem, 45dvh, 21rem); }
+.elementos-lista { max-height: clamp(15rem, 52dvh, 32rem); }
+@media (max-width: 991.98px) { .elementos-lista { max-height: clamp(13rem, 45dvh, 24rem); } }
 
 /* ---------- Pantallas bajas (portátiles de 13-15" o con zoom): todo más compacto ---------- */
 @media (min-width: 992px) and (max-height: 820px) {
@@ -205,7 +206,7 @@ html[data-tema="claro"] .selector-lista-codigo { border-color: rgba(8, 120, 150,
     .principal:has(#vista-resultados:not([hidden])) > #vista-resultados { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); }
     #vista-resultados .iniciativas-vista { grid-template-rows: auto minmax(0, 1fr); min-height: 100%; }
     #vista-resultados .iniciativas-cuerpo { align-items: stretch; }
-    #vista-resultados .iniciativa-detalle { align-self: stretch; align-content: start; }
+    #vista-resultados .iniciativa-detalle { align-self: start; align-content: start; }
     #vista-resultados .iniciativas-lista { max-height: none; }
 }
 
@@ -239,7 +240,7 @@ html[data-tema="claro"] .vista-admin .table thead th.position-sticky { backgroun
 }
 
 /* ======================================================================
-   Detalle global: comparación anual y mensual lado a lado
+   Detalle global: comparación mensual
    (en pantallas anchas caben las dos completas sin bajar)
    ====================================================================== */
 .comparaciones { display: grid; gap: var(--espacio); }
@@ -247,9 +248,9 @@ html[data-tema="claro"] .vista-admin .table thead th.position-sticky { backgroun
    Juntas ocupan justo el alto de la pantalla: se ven las dos completas sin bajar. */
 @media (min-width: 768px) and (min-height: 520px) {
     /* --alto-comparaciones lo calcula inicio.js: el alto que queda visible debajo del ahorro total */
-    .comparaciones { grid-template-rows: repeat(2, minmax(0, 1fr)); height: var(--alto-comparaciones, min(calc(100dvh - 1.5rem), 46rem)); scroll-margin-top: .75rem; }
+    .comparaciones { grid-template-rows: minmax(0, 1fr); height: min(var(--alto-comparaciones, 100dvh), 17rem); scroll-margin-top: .75rem; }
     .comparaciones .mes-bloque { display: flex; flex-direction: column; min-height: 0; }
-    .comparaciones .mes-tarjetas { flex: 1 1 auto; min-height: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .comparaciones .mes-tarjetas { flex: 1 1 auto; min-height: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .comparaciones .mes-tarjeta { align-content: center; min-height: 0; padding-block: clamp(.4rem, 1.4vh, 1rem); }
     .comparaciones .mes-tarjeta > i { font-size: clamp(1.5rem, 5.5vh, 3rem); }
     .comparaciones .mes-valor { font-size: clamp(1.15rem, 4vh, 2rem); }
@@ -264,9 +265,9 @@ html[data-tema="claro"] .vista-admin .table thead th.position-sticky { backgroun
 .ejec-panel-ajustado { display: flex; flex-direction: column; min-height: 0; }
 .ejec-panel-ajustado .ejec-marco { flex: 1 1 auto; min-height: 0; max-height: none; }
 .ejec-panel-ajustado .ejec-paginacion { flex: 0 0 auto; }
-/* En pantallas anchas los 8 indicadores van en una sola fila, más compactos */
+/* En pantallas anchas los 6 indicadores van en una sola fila, más compactos */
 @media (min-width: 1200px) {
-    .ejec-indicadores { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .5rem; }
+    .ejec-indicadores { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; }
     .ejec-indicador { gap: .45rem; padding: .5rem .6rem; }
     .ejec-indicador > i { font-size: 1.05rem; }
     .ejec-indicador strong { font-size: clamp(.85rem, .45rem + .55vw, 1.1rem); }
@@ -363,7 +364,7 @@ html[data-tema="claro"] .iniciativa-ultima-ahorro { color: var(--midas-verde, #1
 /* Destacado y datos del mes en una sola fila cuando el panel es ancho y la pantalla baja */
 @media (min-width: 768px) and (max-height: 820px) {
     @container (min-width: 40rem) {
-        .iniciativa-cifras { grid-template-columns: minmax(10rem, .8fr) minmax(0, 3fr); align-items: end; }
+        .iniciativa-cifras:has(.proyecto-destacado):has(.proyecto-rapidos) { grid-template-columns: minmax(10rem, .8fr) minmax(0, 3fr); align-items: end; }
         .iniciativa-cifras .proyecto-destacado { align-self: stretch; }
         .iniciativa-mes .proyecto-rapidos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
         .iniciativa-mes .proyecto-rapidos > * { grid-column: auto !important; }

@@ -40,3 +40,13 @@ html[data-tema="claro"] { --barra-rgb: 5, 151, 170; }
 @supports not selector(::-webkit-scrollbar) {
     * { scrollbar-width: thin !important; scrollbar-color: rgba(var(--barra-rgb), var(--barra-alfa)) transparent !important; }
 }
+
+/* Lista de variables del editor de métricas: la barra se ve siempre (con su riel), para que se note que hay más abajo */
+@supports selector(::-webkit-scrollbar) {
+    .elementos-lista::-webkit-scrollbar-track { border-radius: 999px; background: rgba(var(--barra-rgb), .12); }
+    .elementos-lista::-webkit-scrollbar-thumb { --a: max(.7, var(--barra-alfa)); background: rgba(var(--barra-rgb), var(--a)) padding-box; }
+    .elementos-lista::-webkit-scrollbar-thumb:is(:hover, :active) { --a: 1; }
+}
+@supports not selector(::-webkit-scrollbar) {
+    .elementos-lista { scrollbar-color: rgba(var(--barra-rgb), .7) rgba(var(--barra-rgb), .12) !important; }
+}

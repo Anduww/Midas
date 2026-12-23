@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { crearInformes, aCsv, celdaCsv, leerMes, convertir } = require("../informes");
+const { crearInformes, aCsv, celdaCsv, leerMes, convertir, mesesEntre } = require("../informes");
 
 test("leerMes acepta AAAA-MM y rechaza meses futuros o mal escritos", () => {
     const hoy = new Date("2026-12-15T15:00:00Z");
@@ -45,4 +45,36 @@ test("el informe mensual suma lo generado por cada iniciativa y lo convierte con
     assert.strictEqual(informe.totales.iniciativas_con_ejecuciones, 1);
     assert.deepStrictEqual(informe.por_iniciativa.map(f => f.codigo), ["A", "B"]);
     assert.strictEqual(informe.por_iniciativa[1].ahorro_ejecuciones, 0);
+});
+
+test("mesesEntre cruza el cambio de año", () => {
+    assert.deepStrictEqual(mesesEntre("2026-11", "2027-02"), ["2026-11", "2026-12", "2027-01", "2027-02"]);
+    assert.deepStrictEqual(mesesEntre("2026-12", "2026-12"), ["2026-12"]);
+});
+
+test("el informe completo va solo desde el primer mes con datos hasta el mes en curso", async () => {
+    const pedidos = [];
+    const { informeTodo } = crearInformes({
+        ahora: () => new Date("2027-01-10T15:00:00Z"),
+        detalleEjecuciones: async ({ mes }) => {
+            pedidos.push(mes);
+            return {
+                meses: ["2027-01", "2026-12", "2026-11"], cerrado: mes === "2026-11", dias_mes: 30, dias_transcurridos: 9,
+                totales: { total: 2, exitosas: 2, fallidas: 0, parciales: 0, canceladas: 0, timeout: 0, cantidad: 4, ahorro: 10, minutos: 60 },
+                por_iniciativa: [{ codigo: "A", total: 2, exitosas: 2, ahorro: 10 }],
+                generado_por_iniciativa: [{ codigo: "A", nombre: "Uno", ahorro: 10, horas: 1, ejecuciones: 2, exitosas: 2 }],
+                ejecuciones: mes === "2026-11" ? [] : [{ codigo: "A", estatus: "EXITOSA", ahorro: 5 }, { codigo: "A", estatus: "EXITOSA", ahorro: 5 }]
+            };
+        },
+        tasaDelMes: async (moneda, mes) => ({ moneda, tasa: 1, mes, fuente: "base" }),
+        historialTiposCambio: async () => []
+    });
+    const todo = await informeTodo("USD", null);
+    assert.strictEqual(todo.desde, "2026-11");
+    assert.strictEqual(todo.hasta, "2027-01");
+    assert.deepStrictEqual(todo.meses.map(m => m.mes), ["2026-11", "2026-12", "2027-01"]);
+    assert.strictEqual(todo.iniciativas.length, 3);
+    assert.strictEqual(todo.ejecuciones.length, 4); // noviembre ya cerró: sin detalle
+    assert.strictEqual(todo.total.ahorro, 30);
+    assert.strictEqual(todo.total.ejecuciones, 6);
 });

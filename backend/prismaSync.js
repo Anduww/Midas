@@ -66,6 +66,8 @@ async function prepararTablasPrisma(pool) {
         detalle          JSONB
     )`);
     await pool.query("CREATE INDEX IF NOT EXISTS prisma_ejecucion_codigo_dia_idx ON public.prisma_ejecucion (codigo, dia)");
+    // Ejecuciones del día en curso: provisionales, se reemplazan en cada lectura y, al cerrar el día, por la lectura final
+    await pool.query("ALTER TABLE public.prisma_ejecucion ADD COLUMN IF NOT EXISTS provisional BOOLEAN NOT NULL DEFAULT false");
     // Marca de lectura: un par (código, día) marcado no se vuelve a insertar. Es la idempotencia de las ejecuciones,
     // porque PRISMA no entrega un identificador por fila.
     await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_ejecucion_lote (
@@ -94,6 +96,10 @@ async function prepararTablasPrisma(pool) {
         cerrado_en       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (codigo, mes)
     )`);
+    // Casos y duración solo de las exitosas: con ellos se calcula el tiempo ahorrado del mes cerrado
+    await pool.query(`ALTER TABLE public.prisma_ejecucion_cierre
+        ADD COLUMN IF NOT EXISTS cantidad_exitosas NUMERIC(18,4),
+        ADD COLUMN IF NOT EXISTS duracion_exitosas DOUBLE PRECISION`);
     await pool.query(`CREATE TABLE IF NOT EXISTS public.prisma_sincronizacion (
         id            SERIAL PRIMARY KEY,
         inicio        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -130,6 +136,14 @@ function diasRecuperables(ahora) {
     return dias;
 }
 
+// Días aún abiertos (después del último día cerrado, hasta hoy): sus ejecuciones se leen como provisionales
+function diasEnCurso(ahora) {
+    const hoy = diaPrisma(ahora);
+    const dias = [];
+    for (let d = sumarDias(sumarDias(diaPrisma(new Date(ahora.getTime() - MARGEN_CIERRE_MS)), -1), 1); d <= hoy; d = sumarDias(d, 1)) dias.push(d);
+    return dias;
+}
+
 // ---------- CIERRE MENSUAL DE EJECUCIONES ----------
 // Un mes (anterior al actual) se cierra para una iniciativa cuando ya se leyó su último día, o cuando es más antiguo
 // que el mes anterior (PRISMA ya lo depuró y no queda nada por leer). Si llegan filas tardías de un mes cerrado,
@@ -151,11 +165,13 @@ async function cerrarMesesEjecuciones(pool, ahora = new Date()) {
                 RETURNING e.codigo, e.dia, e.fecha_ejecucion, e.tiempo_ejecucion, e.estatus, e.cantidad
             )
             INSERT INTO public.prisma_ejecucion_cierre AS c
-                (codigo, mes, total, exitosas, fallidas, parciales, canceladas, timeout, cantidad, duracion_total, ultima_ejecucion)
+                (codigo, mes, total, exitosas, fallidas, parciales, canceladas, timeout, cantidad, duracion_total, ultima_ejecucion,
+                 cantidad_exitosas, duracion_exitosas)
             SELECT codigo, date_trunc('month', dia)::date, COUNT(*),
                    COUNT(*) FILTER (WHERE estatus = 'EXITOSA'), COUNT(*) FILTER (WHERE estatus = 'FALLIDA'),
                    COUNT(*) FILTER (WHERE estatus = 'PARCIAL'), COUNT(*) FILTER (WHERE estatus = 'CANCELADA'),
-                   COUNT(*) FILTER (WHERE estatus = 'TIMEOUT'), SUM(cantidad), SUM(tiempo_ejecucion), MAX(fecha_ejecucion)
+                   COUNT(*) FILTER (WHERE estatus = 'TIMEOUT'), SUM(cantidad), SUM(tiempo_ejecucion), MAX(fecha_ejecucion),
+                   SUM(cantidad) FILTER (WHERE estatus = 'EXITOSA'), SUM(tiempo_ejecucion) FILTER (WHERE estatus = 'EXITOSA')
             FROM borradas GROUP BY 1, 2
             ON CONFLICT (codigo, mes) DO UPDATE SET
                 total = c.total + EXCLUDED.total, exitosas = c.exitosas + EXCLUDED.exitosas,
@@ -165,6 +181,10 @@ async function cerrarMesesEjecuciones(pool, ahora = new Date()) {
                                 ELSE COALESCE(c.cantidad, 0) + COALESCE(EXCLUDED.cantidad, 0) END,
                 duracion_total = COALESCE(c.duracion_total, 0) + COALESCE(EXCLUDED.duracion_total, 0),
                 ultima_ejecucion = GREATEST(c.ultima_ejecucion, EXCLUDED.ultima_ejecucion),
+                cantidad_exitosas = CASE WHEN c.cantidad_exitosas IS NULL AND EXCLUDED.cantidad_exitosas IS NULL THEN NULL
+                                ELSE COALESCE(c.cantidad_exitosas, 0) + COALESCE(EXCLUDED.cantidad_exitosas, 0) END,
+                duracion_exitosas = CASE WHEN c.duracion_exitosas IS NULL AND EXCLUDED.duracion_exitosas IS NULL THEN NULL
+                                ELSE COALESCE(c.duracion_exitosas, 0) + COALESCE(EXCLUDED.duracion_exitosas, 0) END,
                 cerrado_en = NOW()`, [mesActual, mesAnterior]);
         // Meses leídos sin ninguna ejecución: también quedan cerrados, en cero
         const vacios = await client.query(`
@@ -194,7 +214,8 @@ function crearSincronizacionPrisma({
     ambiente = () => ambienteConfigurado(),
     registrarLog = async () => {},
     alTerminar = () => {},
-    ahora = () => new Date()
+    ahora = () => new Date(),
+    alLeerDiaEnCurso = () => {} // tras la lectura ligera del día en curso (cada revisión)
 }) {
     async function transaccion(trabajo) {
         const client = await pool.connect();
@@ -358,6 +379,8 @@ function crearSincronizacionPrisma({
                          ON CONFLICT DO NOTHING RETURNING 1`,
                         [codigo, dia, depurado ? "DEPURADO" : "COMPLETO", depurado ? null : propias.length]);
                     if (!marca.rowCount) continue; // ya estaba leído
+                    // Lo provisional de ese día se reemplaza por la lectura final del día cerrado
+                    await client.query("DELETE FROM public.prisma_ejecucion WHERE codigo = $1 AND dia = $2 AND provisional", [codigo, dia]);
                     if (depurado) { resumen.depurados++; continue; }
                     resumen.lotes++;
                     for (const f of propias) {
@@ -372,6 +395,30 @@ function crearSincronizacionPrisma({
             });
         }
         return resumen;
+    }
+
+    // ---------- 2b. EJECUCIONES DEL DÍA EN CURSO ----------
+    // Se leen completas en cada pasada y reemplazan a las provisionales anteriores; no se marcan como leídas,
+    // así que el día se vuelve a leer completo (y definitivo) cuando cierra.
+    async function sincronizarDiaEnCurso(cliente, inventario) {
+        const dias = diasEnCurso(ahora());
+        const filas = [];
+        for (const dia of dias) filas.push(...(await cliente.ejecuciones({ dia })).map(f => ({ ...f, dia })));
+        const marcados = new Set((await pool.query(
+            "SELECT codigo, dia::text AS dia FROM public.prisma_ejecucion_lote WHERE dia = ANY($1::date[])", [dias]
+        )).rows.map(r => r.dia + "|" + r.codigo));
+        const propias = filas.filter(f => inventario.has(f.codigo_iniciativa) && !marcados.has(f.dia + "|" + f.codigo_iniciativa));
+        await transaccion(async client => {
+            await client.query("DELETE FROM public.prisma_ejecucion WHERE provisional AND dia = ANY($1::date[])", [dias]);
+            for (const f of propias) {
+                await client.query(
+                    `INSERT INTO public.prisma_ejecucion (codigo, dia, fecha_ejecucion, fecha_recepcion,
+                        tiempo_ejecucion, estatus, cantidad, detalle, provisional) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true)`,
+                    [f.codigo_iniciativa, f.dia, f.fecha_ejecucion, f.fecha_recepcion, f.tiempo_ejecucion, f.estatus_ejecucion,
+                        f.cantidad, f.detalle === null || f.detalle === undefined ? null : JSON.stringify(f.detalle)]);
+            }
+        });
+        return { dias, filas: propias.length };
     }
 
     // ---------- 3. MEDICIONES ----------
@@ -461,7 +508,8 @@ function crearSincronizacionPrisma({
             const vistas = await entradasVistas();
             resumen.inventario = await reconciliar(cliente, inventario);
             // Una fase que falla no impide las demás; ejecuciones va antes que el resto porque PRISMA las depura
-            for (const [nombre, fase] of [["entradas", (c, i) => sincronizarEntradas(c, i, vistas)], ["ejecuciones", sincronizarEjecuciones], ["mediciones", sincronizarMediciones],
+            for (const [nombre, fase] of [["entradas", (c, i) => sincronizarEntradas(c, i, vistas)], ["ejecuciones", sincronizarEjecuciones],
+                ["dia_en_curso", sincronizarDiaEnCurso], ["mediciones", sincronizarMediciones],
                 ["detalles", sincronizarDetalles]]) {
                 try {
                     resumen[nombre] = await fase(cliente, inventario);
@@ -540,7 +588,17 @@ function crearSincronizacionPrisma({
                 if (!toca.rows[0].sin_fallo_reciente) return null;
                 if (!toca.rows[0].diaria) {
                     nuevas = await detectarNuevas();
-                    if (!nuevas.length) return null;
+                    if (!nuevas.length) {
+                        // Sin lectura completa pendiente: solo se refrescan las ejecuciones del día en curso
+                        try {
+                            const cliente = crearCliente();
+                            const dia = await sincronizarDiaEnCurso(cliente, await leerInventario(cliente));
+                            alLeerDiaEnCurso(dia);
+                        } catch (error) {
+                            console.error("No se pudieron leer las ejecuciones del día en curso:", describir(error).codigo || error.message);
+                        }
+                        return null;
+                    }
                 }
             }
             // Con el candado tomado, una fila "en_curso" es de un proceso que murió
@@ -584,4 +642,4 @@ function crearSincronizacionPrisma({
     return { revisar, iniciar };
 }
 
-module.exports = { crearSincronizacionPrisma, prepararTablasPrisma, cerrarMesesEjecuciones, diasRecuperables, diaPrisma, primerDiaMes };
+module.exports = { crearSincronizacionPrisma, prepararTablasPrisma, cerrarMesesEjecuciones, diasRecuperables, diasEnCurso, diaPrisma, primerDiaMes };

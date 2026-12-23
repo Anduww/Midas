@@ -1,12 +1,12 @@
 // Tipos de cambio mensuales: 1 US$ = X en cada moneda.
 // MIDAS lee los valores de una API de tipos de cambio y los guarda en public.tipo_cambio_mes como
-// "el valor del mes". Se vuelven a leer solos cada 24 h, sin que nadie tenga que pedirlo: al cerrar
-// el mes queda guardada la última lectura de ese mes. Al reiniciar el servidor, si faltan tasas o la
-// última lectura tiene más de 24 h, se leen en ese momento. Un valor escrito a mano nunca se pisa.
+// "el valor del mes". Cada mes se guarda UNA vez, al comenzar: ese valor queda fijo todo el mes (no se vuelve a leer),
+// y el historial conserva el de cada mes anterior. Al reiniciar el servidor, si al mes en curso le faltan tasas, se leen
+// en ese momento. Un valor escrito a mano nunca se pisa.
+// Qué mes es lo decide una API de fechas (crearRelojApi), no el reloj del servidor, que puede estar desfasado.
 
 const URL_POR_DEFECTO = "https://open.er-api.com/v6/latest/USD"; // ExchangeRate-API, sin clave
-const REVISAR_CADA_MS = 60 * 60 * 1000; // una revisión por hora: detecta el cambio de mes y las tasas con 24 h
-const RELEER_CADA_MS = 24 * 60 * 60 * 1000; // una tasa leída de la API se vuelve a leer a las 24 h
+const REVISAR_CADA_MS = 60 * 60 * 1000; // una revisión por hora: detecta el cambio de mes
 const ESPERA_MAXIMA_MS = 15000;
 const ZONA = "America/Santiago"; // la misma zona con la que PRISMA corta los días
 
@@ -44,7 +44,52 @@ function leerTasas(cuerpo, monedas) {
     return { tasas: leidas, fecha: Number.isFinite(segundos) && segundos > 0 ? new Date(segundos * 1000) : null };
 }
 
-function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuardar = () => {}, fetch = globalThis.fetch, ahora = () => new Date() }) {
+// Fuentes de la fecha, en orden. Cada una devuelve un instante (Date). Si ninguna responde se usa el reloj del servidor.
+const FUENTES_FECHA = [
+    { nombre: "worldtimeapi.org", url: "https://worldtimeapi.org/api/timezone/" + ZONA,
+        leer: async r => new Date((await r.json()).datetime) },
+    { nombre: "timeapi.io", url: "https://timeapi.io/api/time/current/zone?timeZone=" + encodeURIComponent(ZONA),
+        leer: async r => new Date((await r.json()).dateTime + "Z") },
+    // La propia cabecera "Date" de la API de tipos de cambio: es la fuente que ya se consulta
+    { nombre: "cabecera Date de la API de tipos de cambio", url: URL_POR_DEFECTO,
+        leer: async r => new Date(r.headers.get("date")) }
+];
+
+// Reloj que pregunta la fecha a una API y recuerda la diferencia con el reloj local durante una hora
+function crearRelojApi({ fetch = globalThis.fetch, fuentes = FUENTES_FECHA, relojLocal = () => new Date(), vigenciaMs = 60 * 60 * 1000, esperaMs = 5000 } = {}) {
+    let diferencia = null; // milisegundos: fecha de la API − reloj local
+    let medidoEn = 0;
+    let ultimaFuente = null;
+    let enCurso = null;
+
+    async function medir() {
+        for (const fuente of fuentes) {
+            const control = new AbortController();
+            const reloj = setTimeout(() => control.abort(), esperaMs);
+            try {
+                const respuesta = await fetch(fuente.url, { signal: control.signal, headers: { Accept: "application/json" } });
+                if (!respuesta.ok) continue;
+                const instante = await fuente.leer(respuesta);
+                if (Number.isNaN(instante.getTime())) continue;
+                diferencia = instante.getTime() - relojLocal().getTime();
+                medidoEn = relojLocal().getTime();
+                ultimaFuente = fuente.nombre;
+                return;
+            } catch { /* prueba la siguiente */ } finally { clearTimeout(reloj); }
+        }
+    }
+
+    // Devuelve una función ahora() síncrona (la que espera crearTiposCambio); se refresca sola con cada llamada de revisar()
+    const ahora = () => new Date(relojLocal().getTime() + (diferencia || 0));
+    async function actualizar() {
+        if (diferencia !== null && relojLocal().getTime() - medidoEn < vigenciaMs) return;
+        if (!enCurso) enCurso = medir().finally(() => { enCurso = null; });
+        await enCurso;
+    }
+    return { ahora, actualizar, fuente: () => ultimaFuente, diferenciaMs: () => diferencia };
+}
+
+function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuardar = () => {}, fetch = globalThis.fetch, ahora = () => new Date(), actualizarFecha = async () => {} }) {
     // También el dólar: la API lo entrega (1, por ser su base) y así queda registrado de dónde y cuándo salió
     const monedasApi = [...monedas];
     let enCurso = null;
@@ -61,18 +106,15 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
         }
     }
 
-    // Guarda las tasas del mes en curso que falten y vuelve a leer las de la API con 24 h o más.
+    // Guarda las tasas del mes en curso que falten. Las que ya están guardadas no se tocan: el valor del mes queda fijo.
     // Devuelve qué hizo, para el log y las pruebas.
     async function asegurarMes({ url = URL_POR_DEFECTO, motivo = "revision" } = {}) {
+        await actualizarFecha();
         const instante = ahora();
         const mes = mesDe(instante);
         const guardadas = (await pool.query(
             "SELECT moneda, fuente, guardado_en FROM public.tipo_cambio_mes WHERE mes = $1", [mes])).rows;
-        const faltan = monedasApi.filter(m => {
-            const fila = guardadas.find(f => f.moneda === m);
-            if (!fila) return true;
-            return fila.fuente === "api" && instante - new Date(fila.guardado_en) >= RELEER_CADA_MS;
-        });
+        const faltan = monedasApi.filter(m => !guardadas.some(f => f.moneda === m));
         if (!faltan.length) return { mes, estado: "al_dia", guardadas: 0 };
 
         let leido;
@@ -147,4 +189,4 @@ function crearTiposCambio({ pool, monedas, registrarLog = async () => {}, alGuar
     return { revisar, iniciar, asegurarMes };
 }
 
-module.exports = { crearTiposCambio, prepararTablaTiposCambioMes, leerTasas, mesDe, URL_POR_DEFECTO, RELEER_CADA_MS };
+module.exports = { crearRelojApi, crearTiposCambio, prepararTablaTiposCambioMes, leerTasas, mesDe, URL_POR_DEFECTO };

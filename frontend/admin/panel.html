@@ -7,7 +7,7 @@
     <script>
         document.documentElement.style.visibility = "hidden";
     </script>
-    <script src="../js/config.js?v=20261215-servidor"></script>
+    <script src="../js/config.js?v=20261221-caido4"></script>
     <script src="../js/auth/guard.js?v=20261215-permisos"></script>
     <script src="../js/permisos.js?v=20261215-permisos"></script>
     <title>MIDAS · Panel de administración</title>
@@ -84,16 +84,16 @@
     <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
     <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
     <link href="../css/perfil.css?v=20261130-perfil2" rel="stylesheet">
-    <link href="../css/admin.css?v=20261215-editor-metrica" rel="stylesheet">
+    <link href="../css/admin.css?v=20261223-var2" rel="stylesheet">
     <script>
         if (sessionStorage.getItem("midas.transicionAdmin") === "1") {
             document.documentElement.classList.add("transicion-admin-entrada");
             sessionStorage.removeItem("midas.transicionAdmin");
         }
     </script>
-    <link href="../css/tema-claro.css?v=20261208-responsivo" rel="stylesheet">
-    <link href="../css/responsivo.css?v=20261215-logs3" rel="stylesheet">
-    <link href="../css/barras.css?v=20261215-barras3" rel="stylesheet">
+    <link href="../css/tema-claro.css?v=20261223-var1" rel="stylesheet">
+    <link href="../css/responsivo.css?v=20261222-planilla1" rel="stylesheet">
+    <link href="../css/barras.css?v=20261220-lista" rel="stylesheet">
     <script src="../js/barras.js?v=20261215-barras3"></script>
 </head>
 <body class="bg-black">
@@ -337,12 +337,19 @@
                             <label class="form-label" for="nivelComparacion">Nivel de detalle</label>
                             <select id="nivelComparacion" class="form-select">
                                 <option value="">Todos los niveles</option>
+                                <option value="4">Detalle anual</option>
                                 <option value="3">Detalle global</option>
                                 <option value="2">Detalle por iniciativa</option>
                             </select>
                         </div>
+                        <div>
+                            <label class="form-label" for="monedaComparacion">Moneda</label>
+                            <select id="monedaComparacion" class="form-select">
+                                <option value="USD">USD (dólar)</option>
+                            </select>
+                        </div>
                         <button id="btnCargarComparacionMensual" class="btn admin-boton" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Consultar</button>
-                        <p class="comparacion-ayuda nota"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Ejemplo: hasta <strong>diciembre 2026</strong> con 6 meses muestra de julio a diciembre. Cada mes se compara con el anterior.</span></p>
+                        <p class="comparacion-ayuda nota"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Ejemplo: hasta <strong>diciembre 2026</strong> con 6 meses muestra de julio a diciembre. Cada mes se compara con el anterior. En otra moneda, el ahorro de cada mes se convierte con la tasa que tuvo ese mes (la del mes en curso es la actual).</span></p>
                     </form>
                     <div id="retroComparacionMensual" class="comparacion-mensual-retro" data-tipo="info" role="status" aria-live="polite"></div>
                     <div id="comparacionMensualTabla" class="comparacion-mensual-resultado table-responsive"></div>
@@ -409,10 +416,11 @@
                                     <div class="completo">
                                         <label for="metCapa" class="form-label">Nivel de detalle</label>
                                         <select id="metCapa" class="form-select" required aria-describedby="ayudaNivelDetalle">
+                                            <option value="4">Detalle anual</option>
                                             <option value="3">Detalle global</option>
                                             <option value="2">Detalle por iniciativa</option>
                                         </select>
-                                        <div id="ayudaNivelDetalle" class="form-text">Detalle global: se suma con todas las iniciativas y también se ve en el detalle de su iniciativa. Detalle por iniciativa: solo se ve en su iniciativa.</div>
+                                        <div id="ayudaNivelDetalle" class="form-text">Detalle global: se suma con todas las iniciativas y también se ve en el detalle de su iniciativa. Detalle por iniciativa: solo se ve en su iniciativa. Detalle anual: solo se ve en el detalle anual, donde se suma lo que generó cada mes cerrado.</div>
                                     </div>
                                     <div class="completo">
                                         <label for="metGrupoGlobal" class="form-label">Grupo</label>
@@ -427,6 +435,7 @@
                         <div class="metrica-formula">
                             <div class="metrica-bloque formula-ecuacion">
                                 <h3 class="metrica-bloque-titulo"><i class="bi bi-braces" aria-hidden="true"></i><label for="metEcuacion">Ecuación</label></h3>
+                                <div id="avisoFaltantesEditor" class="metrica-aviso-faltantes" role="alert" hidden></div>
                                 <textarea id="metEcuacion" class="form-control metrica-ecuacion" rows="5" maxlength="500" placeholder="Ejemplo: api_ejecuciones_exitosas * minutos_ejecucion_automatizada / 60"></textarea>
                                 <div class="form-text">Escríbela o pulsa una variable, una métrica o un operador para insertarlo.</div>
                                 <section class="recuadro" aria-labelledby="tituloOperadores">
@@ -434,16 +443,16 @@
                                     <div id="chipsOperadores" class="recuadro-chips"></div>
                                 </section>
                             </div>
-                            <section class="metrica-bloque elementos-panel" aria-labelledby="tituloElementos">
-                                <h3 id="tituloElementos" class="metrica-bloque-titulo"><i class="bi bi-grid" aria-hidden="true"></i>Disponibles en <span id="elementosProyecto" class="elementos-proyecto"></span></h3>
+                            <section id="panelElementos" class="metrica-bloque elementos-panel" aria-labelledby="tituloElementos">
+                                <h3 id="tituloElementos" class="metrica-bloque-titulo"><i class="bi bi-grid" aria-hidden="true"></i><span class="elementos-titulo-variables">Variables</span> <span class="elementos-titulo-de">de</span> <span id="elementosProyecto" class="elementos-proyecto"></span></h3>
                                 <div class="elementos-pestanas" role="tablist" aria-label="Tipo de elemento">
                                     <button type="button" class="elementos-pestana" role="tab" data-tipo="metricas" aria-selected="true">
-                                        <i class="bi bi-calculator" aria-hidden="true"></i>Métricas del proyecto<span class="elementos-cuenta" data-cuenta="metricas">0</span>
+                                        <i class="bi bi-calculator" aria-hidden="true"></i>Iniciativa<span class="elementos-cuenta" data-cuenta="metricas">0</span>
                                     </button>
                                     <button type="button" class="elementos-pestana" role="tab" data-tipo="personalizadas" aria-selected="false">
                                         <i class="bi bi-sliders" aria-hidden="true"></i>Personalizadas<span class="elementos-cuenta" data-cuenta="personalizadas">0</span>
                                     </button>
-                                    <button type="button" class="elementos-pestana" role="tab" data-tipo="ejecuciones" aria-selected="false" title="Datos de las ejecuciones que PRISMA recibe de cada iniciativa">
+                                    <button type="button" class="elementos-pestana" role="tab" data-tipo="ejecuciones" aria-selected="false" title="Datos que entrega PRISMA: ejecuciones exitosas, parámetros, cobertura, metas y mediciones">
                                         <i class="bi bi-play-circle" aria-hidden="true"></i>Ejecuciones<span class="elementos-cuenta" data-cuenta="ejecuciones">0</span>
                                     </button>
                                 </div>
@@ -452,6 +461,8 @@
                                     <input type="search" id="buscarElemento" class="form-control form-control-sm" placeholder="Buscar en esta pestaña" aria-label="Buscar en esta pestaña" autocomplete="off">
                                 </div>
                                 <div id="elementosLista" class="elementos-lista" role="tabpanel" aria-live="polite"></div>
+                                <button type="button" id="elementosMas" class="elementos-mas" hidden><i class="bi bi-arrow-down-short" aria-hidden="true"></i><span></span></button>
+                                <details id="elementosOcultas" class="elementos-ocultas" hidden><summary></summary><ul></ul></details>
                                 <p class="elementos-ayuda">Pulsa un recuadro para insertarlo en la ecuación.</p>
                             </section>
                         </div>
@@ -478,6 +489,7 @@
                         <button type="button" id="btnCerrarRectificar" class="btn-close" aria-label="Cerrar revisión" title="Cerrar revisión"></button>
                     </div>
                     <div class="admin-cuerpo">
+                        <div id="recAvisoFaltantes" class="metrica-aviso-faltantes" role="alert" hidden></div>
                         <dl class="revision-datos">
                             <div><dt>Proyecto</dt><dd id="recProyecto"></dd></div>
                             <div><dt>Métrica</dt><dd id="recNombre"></dd></div>
@@ -715,6 +727,6 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="../js/toast.js"></script>
     <script src="../js/admin/selector-lista.js?v=20261209-lista"></script>
-    <script src="../js/admin/panel.js?v=20261215-reiniciar"></script>
+    <script src="../js/admin/panel.js?v=20261223-anual1"></script>
 </body>
 </html>

@@ -490,6 +490,7 @@ function variablesPrismaDelProyecto(proyectoId) {
     return {
         conDato: variables.filter(tieneDato),
         sinDato: variables.filter(v => !tieneDato(v)),
+        anexo: (catalogo.fuentes || []).flatMap(fuente => fuente.anexo || []),
         motivo: fuenteCaida ? fuenteCaida.motivo : null
     };
 }
@@ -632,23 +633,155 @@ function variablesPersonalizadasUtilizables(proyId) {
         !reservadas.has(v.nombre.toLowerCase()));
 }
 
-// Panel derecho del editor: pestañas en bloque (métricas del proyecto, personalizadas, ejecuciones)
+// Variables que se pueden usar: pestañas en bloque (métricas del proyecto, personalizadas y PRISMA)
 // y cada elemento en un recuadro. Los que no tienen valor van al final.
-// De PRISMA solo se ofrecen las variables de sus ejecuciones (GET /api/v1/ejecuciones): las demás
-// (parámetros, mediciones, KPI) ya no se eligen para ecuaciones nuevas. Las métricas que ya las usan siguen calculándose.
+// Las de PRISMA se muestran con un nombre corto; en la ecuación se inserta su nombre técnico (api_...).
 let pestanaElementos = "metricas";
 let elementosPorTipo = { metricas: [], personalizadas: [], ejecuciones: [] };
-const esVariableDeEjecuciones = v => /^api_ejecuciones_/i.test(v.nombre);
+// Pestaña «Ejecuciones»: tres secciones separadas por una línea, solo con lo que entrega PRISMA.
+// 1) Ejecuciones: los totales por estatus (endpoint /ejecuciones).
+//    Es la lista de la planilla del usuario, en su orden: siempre se muestra completa, tenga o no dato.
+const EJECUCIONES_TOTALES = [
+    ["api_ejecuciones_exitosas", "Total de Exitosas"],
+    ["api_ejecuciones_fallidas", "Total de Fallidas"],
+    ["api_ejecuciones_parciales", "Total de parcial"],
+    ["api_ejecuciones_canceladas", "Total de canceladas"],
+    ["api_ejecuciones_timeout", "Total de timeout"],
+    ["api_ejecuciones_total", "Total de ejecuciones"]
+];
+// 2) Variables: los campos de cada ejecución de PRISMA. Los numéricos (suma del período) se pueden usar en una
+//    ecuación; fecha, recepción y status son datos de cada ejecución y no tienen un valor numérico.
+const EJECUCIONES_CAMPOS = [
+    { titulo: "Fecha de ejecución" },
+    { titulo: "Fecha de recepción" },
+    { titulo: "Tiempo de ejecución", nombre: "api_ejecuciones_duracion_total_seg" },
+    { titulo: "Status de ejecución" },
+    { titulo: "Cantidad", nombre: "api_ejecuciones_cantidad" }
+];
+// 3) Anexo de detalle: lo que entrega /iniciativas/<código> y no es parte de la métrica (cobertura, multa y metas de KPI).
+//    Se omiten los valores que calcula MIDAS y que PRISMA no entrega.
+const ANEXO_OMITIDAS = new Set(["api_minutos_caso_manual", "api_meses_operacion", "api_cobertura_elementos_total",
+    "api_cobertura_elementos_automatizados", "api_cobertura_elementos_no_cubiertos"]);
+// Pestaña «Métricas»: lo que es parte de la métrica del proyecto (horas estimadas y parámetros de evaluación de PRISMA:
+// volumen, tiempo manual mín./prom./máx., % automatizado, % por nivel y versión)
+const PARAMETROS_METRICA = new Set(["api_hh_estimadas_mes", "api_volumen_mensual", "api_tiempo_manual_min",
+    "api_tiempo_manual_promedio", "api_tiempo_manual_max", "api_porcentaje_automatizacion", "api_pct_n1", "api_pct_n2",
+    "api_pct_n3", "api_parametros_version"]);
+const SECCIONES_PESTANA = {
+    metricas: ["Métricas del proyecto", "Parámetros de la métrica"],
+    ejecuciones: ["Ejecuciones", "Variables", "Anexo de detalle"]
+};
 
 function recuadroElemento(elemento) {
     const recuadro = document.createElement("button");
     recuadro.type = "button";
     recuadro.className = "elemento-recuadro" + (elemento.sinValor ? " sin-dato" : "");
     recuadro.title = (elemento.descripcion ? elemento.descripcion + "\n" : "") + "Pulsa para insertar «" + elemento.nombre + "»";
-    recuadro.append(elementoVariable("span", "elemento-nombre", elemento.nombre),
-        elementoVariable("span", "elemento-detalle", elemento.detalle));
+    if (elemento.titulo) {
+        // Variable de PRISMA: nombre corto y su valor (el nombre técnico queda en el texto de ayuda)
+        recuadro.classList.add("elemento-prisma");
+        recuadro.append(elementoVariable("span", "elemento-nombre", elemento.titulo),
+            elementoVariable("span", "elemento-detalle", elemento.detalle));
+    } else {
+        recuadro.append(elementoVariable("span", "elemento-nombre", elemento.nombre));
+        if (elemento.detalle) recuadro.append(elementoVariable("span", "elemento-detalle", elemento.detalle));
+    }
+    // Todos se pueden insertar. Los informativos (fecha, status, datos descriptivos) no tienen valor numérico:
+    // en la ecuación avisan de que no tienen dato en vez de calcular algo inventado.
+    if (elemento.informativo) recuadro.title = elemento.descripcion + "\nPulsa para insertar «" + elemento.nombre + "»";
     recuadro.addEventListener("click", () => insertarEnEcuacion(elemento.nombre));
     return recuadro;
+}
+
+// Recuadro de prisma: variable con su nombre simple, valor y motivo cuando no tiene dato
+function elementoPrisma(v, conDato) {
+    return conDato
+        ? { nombre: v.nombre, titulo: v.etiqueta || v.nombre, detalle: numeroFormateado(v.valor), descripcion: v.etiqueta, grupo: v.grupo }
+        : { nombre: v.nombre, titulo: v.etiqueta || v.nombre, detalle: v.no_aplica ? "No aplica" : "Sin dato", sinValor: true, noAplica: Boolean(v.no_aplica), grupo: v.grupo,
+            descripcion: (v.etiqueta ? v.etiqueta + ". " : "") + (v.motivo || "Sin datos leídos de PRISMA") };
+}
+
+// Solo se ofrecen las variables que tienen dato para ESTE proyecto (un 0 real es un dato). Las que salen "Sin dato" o
+// "No aplica" no se muestran: se cuentan aparte ({ titulo, motivo, noAplica }) para avisarlo bajo la lista.
+const ocultaDe = (v, titulo) => ({ titulo: titulo || v.etiqueta || v.nombre, motivo: v.motivo || "Sin dato en PRISMA", noAplica: Boolean(v.no_aplica) });
+
+// Arma la pestaña «Ejecuciones» en sus tres secciones (cada elemento lleva su `seccion`)
+function elementosEjecuciones(conDato, sinDato, anexoPrisma = []) {
+    const titulos = new Map([...EJECUCIONES_TOTALES, ...EJECUCIONES_CAMPOS.filter(c => c.nombre).map(c => [c.nombre, c.titulo])]);
+    // Las secciones «Ejecuciones» y «Variables» (planilla) se muestran siempre; el resto solo si tiene dato
+    const porNombre = new Map([...conDato.map(v => [v.nombre, elementoPrisma(v, true)]),
+        ...sinDato.filter(v => titulos.has(v.nombre)).map(v => [v.nombre, elementoPrisma(v, false)])]);
+    const con = (nombre, titulo, seccion) => {
+        const elemento = porNombre.get(nombre);
+        return elemento ? { ...elemento, titulo, seccion } : null;
+    };
+    const ejecuciones = EJECUCIONES_TOTALES.map(([nombre, titulo]) => con(nombre, titulo, 0));
+    const campos = EJECUCIONES_CAMPOS.map(c => c.nombre
+        ? con(c.nombre, c.titulo, 1)
+        : { nombre: "api_ejecucion_" + c.titulo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_"), titulo: c.titulo, detalle: "Dato de cada ejecución", informativo: true, seccion: 1,
+            descripcion: c.titulo + ": dato de cada ejecución en PRISMA, sin valor numérico para una ecuación." });
+    const esAnexo = v => (v.grupo === "proyecto" || v.grupo === "kpi") && !ANEXO_OMITIDAS.has(v.nombre) && !PARAMETROS_METRICA.has(v.nombre);
+    // Anexo de detalle: lo más importante del endpoint de detalle: datos descriptivos (texto, no van en una ecuación)
+    // y, con dato, cobertura, multa y metas de KPI (los parámetros de la métrica están en la pestaña Métricas)
+    const descriptivos = anexoPrisma.map(a => ({
+        nombre: "api_detalle_" + a.etiqueta.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_"), titulo: a.etiqueta, detalle: a.valor, informativo: true, seccion: 2,
+        descripcion: a.etiqueta + ": " + a.valor + ". Dato del detalle de la iniciativa en PRISMA; no se usa en una ecuación."
+    }));
+    const anexo = descriptivos.concat(conDato.filter(esAnexo).map(v => ({ ...elementoPrisma(v, true), seccion: 2 })));
+    return {
+        elementos: [...ejecuciones, ...campos].filter(Boolean).concat(anexo),
+        ocultas: sinDato.filter(esAnexo).map(v => ocultaDe(v))
+    };
+}
+
+// Parámetros de PRISMA que son parte de la métrica del proyecto (van en la pestaña Métricas)
+function parametrosMetrica(conDato, sinDato) {
+    return {
+        elementos: conDato.filter(v => PARAMETROS_METRICA.has(v.nombre)).map(v => ({ ...elementoPrisma(v, true), seccion: 1 })),
+        ocultas: sinDato.filter(v => PARAMETROS_METRICA.has(v.nombre)).map(v => ocultaDe(v))
+    };
+}
+
+// Línea bajo la lista: cuántas variables de esta pestaña se ocultaron por no tener dato, con la opción de ver cuáles
+function pintarOcultas() {
+    const caja = document.getElementById("elementosOcultas");
+    if (!caja) return;
+    const lista = (elementosPorTipo.ocultas && elementosPorTipo.ocultas[pestanaElementos]) || [];
+    caja.hidden = !lista.length;
+    if (!lista.length) return;
+    caja.querySelector("summary").textContent = lista.length + (lista.length === 1 ? " variable oculta" : " variables ocultas") +
+        " porque este proyecto no tiene el dato · ver cuáles";
+    caja.querySelector("ul").replaceChildren(...lista.map(o => {
+        const item = document.createElement("li");
+        item.textContent = o.titulo + " — " + (o.noAplica ? "No aplica" : "Sin dato") + " (" + o.motivo + ")";
+        return item;
+    }));
+}
+
+// Variables de PRISMA (api_...) que una métrica usa y que ESTE proyecto no tiene con dato (o no tiene del todo).
+// Devuelve null si todavía no se cargó el catálogo del proyecto. No cambia nada de la métrica: solo avisa.
+function datosFaltantesDeMetrica(m) {
+    if (!m || !catalogosPrismaPorProyecto.has(String(m.proyecto_id))) return null;
+    const { conDato, sinDato } = variablesPrismaDelProyecto(m.proyecto_id);
+    const conNombre = new Set(conDato.map(v => v.nombre.toLowerCase()));
+    const sinNombre = new Map(sinDato.map(v => [v.nombre.toLowerCase(), v]));
+    const usadas = new Set([...(m.variables_usadas || []), ...(String(m.ecuacion || "").match(/\bapi_[a-z0-9_]+\b/gi) || [])]
+        .map(n => String(n).toLowerCase()).filter(n => n.startsWith("api_")));
+    return [...usadas].filter(n => !conNombre.has(n)).map(n => {
+        const v = sinNombre.get(n);
+        return v ? (v.etiqueta || v.nombre) + " (" + (v.no_aplica ? "No aplica" : "Sin dato") + ")" : n + " (este proyecto no la tiene en PRISMA)";
+    });
+}
+
+function textoDatosFaltantes(faltantes) {
+    return "A esta métrica le falta el dato de: " + faltantes.join("; ") + ". La métrica no se modificó, pero no podrá calcularse hasta que PRISMA tenga ese dato.";
+}
+
+function pintarAvisoFaltantes(id, faltantes) {
+    const aviso = document.getElementById(id);
+    if (!aviso) return;
+    aviso.hidden = !(faltantes && faltantes.length);
+    aviso.textContent = aviso.hidden ? "" : textoDatosFaltantes(faltantes);
 }
 
 function actualizarChipsEcuacion() {
@@ -656,32 +789,41 @@ function actualizarChipsEcuacion() {
     const proyecto = proyectos.find(p => p.id === proyectoModal);
     document.getElementById("elementosProyecto").textContent = proyecto ? proyecto.nombre : "el proyecto";
 
-    const { conDato, sinDato, motivo } = variablesPrismaDelProyecto(proyectoModal);
+    const { conDato, sinDato, anexo, motivo } = variablesPrismaDelProyecto(proyectoModal);
+    const parametros = parametrosMetrica(conDato, sinDato);
+    const ejecuciones = elementosEjecuciones(conDato, sinDato, anexo);
     elementosPorTipo = {
         metricas: metricasDatos
             .filter(x => x.estado === "activa" && x.proyecto_id === proyectoModal && x.id !== editandoMetricaId)
-            .map(x => ({ nombre: x.nombre, detalle: "= " + x.ecuacion, descripcion: x.descripcion })),
+            .map(x => ({ nombre: x.nombre, detalle: "", descripcion: x.descripcion, seccion: 0 }))
+            .concat(parametros.elementos),
         personalizadas: variablesPersonalizadasUtilizables(proyectoModal)
             .map(v => ({ nombre: v.nombre, detalle: numeroFormateado(v.valor) + (v.pais_codigo ? " · " + v.pais_codigo : ""), descripcion: v.pais || "" })),
-        ejecuciones: [
-            ...conDato.filter(esVariableDeEjecuciones).map(v => ({ nombre: v.nombre, detalle: v.etiqueta + " · " + numeroFormateado(v.valor), descripcion: v.etiqueta })),
-            ...sinDato.filter(esVariableDeEjecuciones).map(v => ({ nombre: v.nombre, detalle: v.etiqueta + " · sin dato", sinValor: true,
-                descripcion: (v.etiqueta ? v.etiqueta + ". " : "") + (v.motivo || "Sin ejecuciones leídas de PRISMA") }))
-        ]
+        ejecuciones: ejecuciones.elementos
     };
+    elementosPorTipo.ocultas = { metricas: parametros.ocultas, personalizadas: [], ejecuciones: ejecuciones.ocultas };
     elementosPorTipo.vacio = {
         metricas: "Aún no hay métricas activas en este proyecto.",
         personalizadas: "No hay variables personalizadas activas. Créalas en la sección Variables.",
-        ejecuciones: motivo || "PRISMA todavía no trae ejecuciones para este proyecto."
+        ejecuciones: motivo || "PRISMA todavía no trae datos para este proyecto."
     };
     document.querySelectorAll("[data-cuenta]").forEach(cuenta => {
         const lista = elementosPorTipo[cuenta.dataset.cuenta];
-        cuenta.textContent = lista.filter(e => !e.sinValor).length;
+        cuenta.textContent = lista.filter(e => !e.sinValor && !e.informativo).length;
     });
     pintarElementos();
+    reajustarEditorMetrica();
+}
+
+// Con otro contenido en la lista cambia el alto de sus recuadros: se recalcula lo que cabe
+function reajustarEditorMetrica() {
+    const editor = document.getElementById("editorMetrica");
+    if (editor && !editor.hidden) ajustarAltoEditorMetrica();
+    actualizarAvisoMas();
 }
 
 function pintarElementos() {
+    pintarOcultas();
     document.querySelectorAll(".elementos-pestana").forEach(pestana => {
         const activa = pestana.dataset.tipo === pestanaElementos;
         pestana.classList.toggle("active", activa);
@@ -689,7 +831,7 @@ function pintarElementos() {
     });
     const texto = document.getElementById("buscarElemento").value.trim().toLowerCase();
     const todos = elementosPorTipo[pestanaElementos] || [];
-    const visibles = todos.filter(e => !texto || (e.nombre + " " + (e.descripcion || "")).toLowerCase().includes(texto));
+    const visibles = todos.filter(e => !texto || (e.nombre + " " + (e.titulo || "") + " " + (e.descripcion || "")).toLowerCase().includes(texto));
     const conValor = visibles.filter(e => !e.sinValor);
     const sinValor = visibles.filter(e => e.sinValor);
     const lista = document.getElementById("elementosLista");
@@ -699,6 +841,19 @@ function pintarElementos() {
         return;
     }
     const contenido = [];
+    if (SECCIONES_PESTANA[pestanaElementos]) {
+        // Secciones, cada una con su título y una línea que las separa (con y sin dato, juntas)
+        SECCIONES_PESTANA[pestanaElementos].forEach((titulo, i) => {
+            const deSeccion = visibles.filter(e => e.seccion === i);
+            if (!deSeccion.length) return;
+            contenido.push(elementoVariable("h4", "elementos-separador", titulo));
+            const rejilla = elementoVariable("div", "elementos-rejilla", "");
+            rejilla.append(...deSeccion.map(recuadroElemento));
+            contenido.push(rejilla);
+        });
+        lista.replaceChildren(...contenido);
+        return;
+    }
     if (conValor.length) {
         const rejilla = elementoVariable("div", "elementos-rejilla", "");
         rejilla.append(...conValor.map(recuadroElemento));
@@ -717,6 +872,7 @@ document.querySelectorAll(".elementos-pestana").forEach(pestana => pestana.addEv
     pestanaElementos = pestana.dataset.tipo;
     document.getElementById("buscarElemento").value = "";
     pintarElementos();
+    reajustarEditorMetrica();
 }));
 
 // Celdas compartidas por borradores, métricas activas e historial
@@ -724,10 +880,27 @@ function celdaMetrica(m) {
     const el = document.createElement("div");
     el.append(elementoVariable("div", "admin-nombre", m.nombre));
     if (m.descripcion) el.append(elementoVariable("div", "metrica-detalle", m.descripcion));
+    // Si usa una variable de PRISMA que su proyecto no tiene con dato: se avisa, la métrica no se toca
+    const faltantes = datosFaltantesDeMetrica(m);
+    if (faltantes && faltantes.length) {
+        const aviso = elementoVariable("div", "metrica-falta-dato", "Falta el dato de: " + faltantes.join("; "));
+        aviso.title = textoDatosFaltantes(faltantes);
+        el.append(aviso);
+    }
     return el;
 }
 
-const nivelesDetalle = { 2: "Detalle por iniciativa", 3: "Detalle global" };
+// Trae las variables de PRISMA de los proyectos de las métricas para avisar cuáles les faltan; si llegó alguno nuevo, repinta
+async function precargarCatalogosDeMetricas() {
+    const ids = [...new Set(metricasDatos.map(m => m.proyecto_id).filter(Number.isInteger))]
+        .filter(id => !catalogosPrismaPorProyecto.has(String(id)));
+    if (!ids.length) return;
+    const antes = catalogosPrismaPorProyecto.size;
+    await Promise.all(ids.map(id => asegurarCatalogoPrisma(id)));
+    if (catalogosPrismaPorProyecto.size > antes) pintarCalculos();
+}
+
+const nivelesDetalle = { 2: "Detalle por iniciativa", 3: "Detalle global", 4: "Detalle anual" };
 
 function celdaDestino(m, conNivel = true) {
     const el = elementoVariable("div", "metrica-destino", "");
@@ -825,6 +998,7 @@ async function cargarCalculos() {
     if (!rm || !rm.ok || !gruposCargados) return;
     metricasDatos = await rm.json();
     pintarCalculos();
+    precargarCatalogosDeMetricas();
 }
 
 async function cargarGruposGlobales() {
@@ -956,7 +1130,7 @@ document.getElementById("selProyecto").addEventListener("change", async function
     actualizarChipsEcuacion(); // muestra lo que ya hay mientras llega el catálogo de PRISMA
     if (await asegurarCatalogoPrisma(nuevo) && proyectoModal === nuevo) actualizarChipsEcuacion();
 });
-document.getElementById("buscarElemento").addEventListener("input", pintarElementos);
+document.getElementById("buscarElemento").addEventListener("input", () => { pintarElementos(); actualizarAvisoMas(); });
 document.getElementById("buscarMetrica").addEventListener("input", pintarCalculos);
 document.getElementById("buscarMetricaActiva").addEventListener("input", function () {
     paginaMetricasActivas = 1;
@@ -1043,6 +1217,8 @@ async function abrirMetrica(m) {
     document.getElementById("panelRectificar").hidden = true;
     proyectoModal = m ? m.proyecto_id : Number(proyectoElegido());
     if (!Number.isInteger(proyectoModal)) return;
+    // Siempre se vuelven a pedir las variables del proyecto, para no mostrar datos viejos (PRISMA se lee cada 24 h)
+    catalogosPrismaPorProyecto.delete(String(proyectoModal));
     await Promise.all([
         variablesCargadas ? Promise.resolve(true) : cargarVariables(),
         asegurarCatalogoPrisma(proyectoModal)
@@ -1055,7 +1231,7 @@ async function abrirMetrica(m) {
     document.getElementById("metNombre").value = m ? m.nombre : "";
     document.getElementById("metEcuacion").value = m ? m.ecuacion : "";
     document.getElementById("metDescripcion").value = (m && m.descripcion) ? m.descripcion : "";
-    document.getElementById("metCapa").value = m && Number(m.capa) === 2 ? "2" : "3";
+    document.getElementById("metCapa").value = m && nivelesDetalle[m.capa] ? String(m.capa) : "3";
     actualizarOpcionesGrupoGlobal();
     document.getElementById("metGrupoGlobal").value = m && m.grupo_global_id
         ? String(m.grupo_global_id)
@@ -1071,12 +1247,22 @@ async function abrirMetrica(m) {
     document.getElementById("buscarElemento").value = "";
     pestanaElementos = "metricas";
     actualizarChipsEcuacion();
+    avisarDatosFaltantesEnEditor();
 
     const editor = document.getElementById("editorMetrica");
     editor.hidden = false;
     document.getElementById("metNombre").focus({ preventScroll: true });
     mostrarSeccionCompleta(editor);
 }
+
+// Aviso en el editor si la ecuación (guardada o recién escrita) usa una variable que este proyecto no tiene con dato
+function avisarDatosFaltantesEnEditor() {
+    if (!Number.isInteger(proyectoModal)) return;
+    pintarAvisoFaltantes("avisoFaltantesEditor", datosFaltantesDeMetrica({
+        proyecto_id: proyectoModal, ecuacion: document.getElementById("metEcuacion").value
+    }));
+}
+document.getElementById("metEcuacion").addEventListener("input", avisarDatosFaltantesEnEditor);
 
 // Baja hasta una sección (el editor de métricas o la revisión antes de enviar) y la deja completa en la pantalla.
 // Se espera a que la página termine de acomodarse; si el editor es más alto que la pantalla, la lista de
@@ -1089,6 +1275,43 @@ function mostrarSeccionCompleta(seccion) {
     }));
 }
 
+// Aviso bajo la lista: qué secciones (o cuántas variables) hay más abajo, para que se sepa que hay más. Al pulsarlo baja.
+function actualizarAvisoMas() {
+    const lista = document.getElementById("elementosLista");
+    const aviso = document.getElementById("elementosMas");
+    if (!lista || !aviso) return;
+    const fondo = lista.getBoundingClientRect().bottom - 4;
+    const ocultas = [...lista.querySelectorAll(".elementos-separador")].filter(s => s.getBoundingClientRect().top >= fondo);
+    const hayMas = lista.scrollHeight - lista.scrollTop - lista.clientHeight > 4;
+    aviso.hidden = !hayMas;
+    if (!hayMas) return;
+    aviso.querySelector("span").textContent = ocultas.length
+        ? "Más abajo: " + ocultas.map(s => s.textContent).join(" · ")
+        : "Hay más variables, desplázate";
+    aviso.onclick = () => {
+        const destino = ocultas[0];
+        lista.scrollTo({ top: destino ? destino.offsetTop - lista.offsetTop : lista.scrollHeight, behavior: "smooth" });
+    };
+}
+document.getElementById("elementosLista").addEventListener("scroll", actualizarAvisoMas, { passive: true });
+window.addEventListener("resize", actualizarAvisoMas);
+
+// Alto mínimo de la lista de variables: el título de la primera sección (si hay) y 2 filas de recuadros completas
+function minimoListaElementos(lista) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const recuadro = lista.querySelector(".elemento-recuadro");
+    if (!recuadro) return 7 * rem;
+    const separador = lista.querySelector(".elementos-separador");
+    const rejilla = recuadro.parentElement;
+    const hueco = parseFloat(getComputedStyle(rejilla).rowGap) || 0;
+    let alto = 2 * recuadro.getBoundingClientRect().height + hueco + 6;
+    if (separador) {
+        const estilo = getComputedStyle(separador);
+        alto += separador.getBoundingClientRect().height + parseFloat(estilo.marginTop) + parseFloat(estilo.marginBottom);
+    }
+    return Math.ceil(alto);
+}
+
 function ajustarAltoEditorMetrica() {
     const editor = document.getElementById("editorMetrica");
     const lista = document.getElementById("elementosLista");
@@ -1096,18 +1319,19 @@ function ajustarAltoEditorMetrica() {
     lista.style.maxHeight = "";
     ecuacion.rows = 5;
     editor.classList.remove("editor-compacto");
-    if (editor.hidden || window.innerWidth < 992 || window.innerHeight < 480) return;
+    if (editor.hidden || window.innerWidth < 992 || window.innerHeight < 480) { actualizarAvisoMas(); return; }
     const disponible = window.innerHeight - 24;
     const exceso = () => editor.getBoundingClientRect().height - disponible;
-    if (exceso() <= 0) return;
+    if (exceso() <= 0) { actualizarAvisoMas(); return; }
     // 1. Más compacto: menos espacios, ayudas en una línea y ecuación de 3 líneas
     editor.classList.add("editor-compacto");
     ecuacion.rows = 3;
-    // 2. La lista de Disponibles toma solo el alto que queda (mínimo 7 rem)
+    // 2. La lista de Disponibles toma solo el alto que queda, pero siempre deja ver 2 filas de recuadros completas
+    //    (más el título de su sección si lo hay): nunca una fila cortada a la mitad
     if (exceso() > 0) {
-        const minimo = 7 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-        lista.style.maxHeight = Math.max(minimo, Math.floor(lista.getBoundingClientRect().height - exceso())) + "px";
+        lista.style.maxHeight = Math.max(minimoListaElementos(lista), Math.floor(lista.getBoundingClientRect().height - exceso())) + "px";
     }
+    actualizarAvisoMas();
 }
 window.addEventListener("resize", () => { if (!document.getElementById("editorMetrica").hidden) ajustarAltoEditorMetrica(); });
 
@@ -1261,6 +1485,7 @@ async function abrirRectificar(m) {
         (nivelesDetalle[m.capa] || nivelesDetalle[2]) + " · se suma en el grupo " + (m.grupo_global_nombre || "seleccionado") +
         (Number(m.capa) === 3 ? " (también se ve en el detalle de su iniciativa)" : "");
     document.getElementById("recEcuacion").textContent = m.ecuacion;
+    asegurarCatalogoPrisma(m.proyecto_id).then(() => pintarAvisoFaltantes("recAvisoFaltantes", datosFaltantesDeMetrica(m)));
     document.getElementById("recTexto").checked = true;
     resultadoRect = await previsualizar(m.proyecto_id, m.ecuacion);
     pintarVistaRectificar();
@@ -1516,12 +1741,30 @@ function mostrarRetroComparacionMensual(texto = "", tipo = "info") {
     else retro.removeAttribute("data-tipo");
 }
 
+// Llena el selector con las monedas que MIDAS conoce y deja la que se eligió en el Resumen
+async function cargarMonedasComparacion() {
+    const selector = document.getElementById("monedaComparacion");
+    if (!selector || selector.dataset.cargado) return;
+    const respuesta = await llamar("/tipos-cambio").catch(() => null);
+    if (!respuesta || !respuesta.ok) return;
+    const { tasas } = await respuesta.json();
+    selector.replaceChildren(...Object.keys(tasas).sort((a, b) => (a === "USD" ? -1 : b === "USD" ? 1 : a.localeCompare(b)))
+        .map(codigo => new Option(codigo === "USD" ? "USD (dólar)" : codigo, codigo)));
+    const guardada = localStorage.getItem("midas.moneda");
+    selector.value = tasas[guardada] ? guardada : "USD";
+    selector.dataset.cargado = "true";
+}
+
 function prepararComparacionMensual() {
+    cargarMonedasComparacion();
     const contenedor = document.getElementById("comparacionMensualTabla");
     if (contenedor && !contenedor.dataset.cargado) {
         mostrarRetroComparacionMensual("Elige hasta qué mes consultar y pulsa Consultar.", "info");
     }
 }
+
+// Los montos de la comparación llevan hasta 2 decimales (numeroEs, con 6, es para las ecuaciones)
+const numeroMonto = n => Number(n).toLocaleString("es-CO", { maximumFractionDigits: 2 });
 
 function valorGrupoEn(resultado, grupoId) {
     const item = resultado && (resultado.valores || []).find(valor => valor.grupo_id === grupoId);
@@ -1554,17 +1797,26 @@ function dibujarComparacionMensual(datos) {
     const ultimo = datos.resultados[datos.resultados.length - 1];
     mostrarRetroComparacionMensual("Desde " + nombreMesComparacion(primero.mes, primero.anio) + " hasta " +
         nombreMesComparacion(ultimo.mes, ultimo.anio) + ". Cada mes se compara con el anterior; la última columna, con " +
-        nombreMesComparacion(datos.base.mes, datos.base.anio) + ".", "ok");
+        nombreMesComparacion(datos.base.mes, datos.base.anio) + "." +
+        (datos.moneda && datos.moneda !== "USD" ? " Ahorro en " + datos.moneda + " con la tasa de cada mes." : ""), "ok");
 
     const tabla = document.createElement("table");
     tabla.className = "table table-dark table-hover align-middle comparacion-mensual-tabla";
     const encabezado = document.createElement("thead");
     const filaEncabezado = document.createElement("tr");
+    const otraMoneda = datos.moneda && datos.moneda !== "USD";
     ["Grupo", ...datos.resultados.map(r => nombreMesComparacion(r.mes, r.anio)), "Cambio en " + datos.meses + (datos.meses === 1 ? " mes" : " meses")]
-        .forEach(titulo => {
+        .forEach((titulo, indice) => {
             const th = document.createElement("th");
             th.scope = "col";
             th.textContent = titulo;
+            // Bajo cada mes, la tasa con la que se convirtió su ahorro
+            const resultado = datos.resultados[indice - 1];
+            if (otraMoneda && resultado) {
+                th.append(elementoVariable("small", "comparacion-mensual-grupo-descripcion",
+                    "1 USD = " + numeroEs(Math.round(resultado.tasa * 100) / 100) + " " + datos.moneda +
+                    (resultado.tasa_fuente === "vigente" ? " (sin historial: tasa actual)" : "")));
+            }
             filaEncabezado.append(th);
         });
     encabezado.append(filaEncabezado);
@@ -1583,7 +1835,7 @@ function dibujarComparacionMensual(datos) {
             const valor = valorGrupoEn(resultado, grupo.id);
             const td = document.createElement("td");
             td.append(elementoVariable("span", "comparacion-mensual-valor" + (valor === null ? " text-warning" : ""),
-                valor === null ? "Sin datos" : numeroEs(valor)), celdaVariacion(valor, anterior));
+                valor === null ? "Sin datos" : numeroMonto(valor)), celdaVariacion(valor, anterior));
             fila.append(td);
             anterior = valor;
         });
@@ -1614,6 +1866,7 @@ async function cargarComparacionMensual() {
     try {
         const respuesta = await llamar("/dashboard/evolucion-mensual?hasta=" + encodeURIComponent(hasta.value) +
             "&meses=" + encodeURIComponent(document.getElementById("mesesComparacion").value) +
+            "&moneda=" + encodeURIComponent(document.getElementById("monedaComparacion").value) +
             (nivel ? "&capa=" + nivel : ""));
         if (generacion !== generacionComparacionMensual) return;
         if (!respuesta) {

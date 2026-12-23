@@ -104,7 +104,7 @@
 .admin-titulo-corto { flex: 1 1 14rem; }
 .metrica-datos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(87, 136, 160, .2); }
 .metrica-datos > .metrica-bloque + .metrica-bloque { margin-top: 0; padding-top: 0; border-top: 0; }
-.metrica-formula { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(18rem, 1fr); gap: 1.25rem; align-items: start; padding-top: 1.25rem; }
+.metrica-formula { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 1.3fr); gap: 1.25rem; align-items: start; padding-top: 1.25rem; }
 .formula-ecuacion { display: grid; gap: .9rem; }
 .formula-ecuacion .form-text { margin-top: -.5rem; }
 .recuadro { min-width: 0; padding: .85rem .95rem; border: 1px solid var(--midas-border); border-radius: .65rem; background: rgba(4, 14, 26, .55); }
@@ -331,10 +331,12 @@
     }
 
 /* Panel derecho del editor: pestañas en bloque y elementos en recuadros */
-.elementos-panel { display: flex; min-width: 0; flex-direction: column; gap: .7rem; padding: .9rem; border: 1px solid rgba(87, 136, 160, .22); border-radius: .65rem; background: rgba(4, 14, 26, .35); }
+.elementos-panel { display: flex; min-width: 0; flex-direction: column; gap: .7rem; padding: .9rem; border: 1px solid rgba(87, 136, 160, .22); border-radius: .65rem; background: #081726; }
 .elementos-panel .metrica-bloque-titulo { margin: 0; }
+.elementos-titulo-variables { color: #f5fbff; font-size: 1.25rem; font-weight: 800; letter-spacing: .01em; }
+.elementos-titulo-de { color: var(--midas-muted); font-weight: 500; }
 .elementos-proyecto { overflow: hidden; color: var(--midas-cyan); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.elementos-pestanas { display: flex; flex-wrap: wrap; gap: .4rem; padding: .3rem; border: 1px solid rgba(87, 136, 160, .18); border-radius: .65rem; background: rgba(4, 14, 26, .5); }
+.elementos-pestanas { display: flex; flex-wrap: wrap; gap: .4rem; padding: .3rem; border: 1px solid rgba(87, 136, 160, .18); border-radius: .65rem; background: #06111f; }
 .elementos-pestana { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: .45rem; padding: .5rem .75rem; border: 1px solid transparent; border-radius: .5rem; background: transparent; color: #c6d9e5; font-size: .8rem; font-weight: 500; white-space: nowrap; transition: background-color .16s ease, color .16s ease; }
 .elementos-pestana > i { color: var(--midas-cyan); font-size: .95rem; }
 .elementos-pestana:hover { background: rgba(0, 217, 232, .07); color: #f5fbff; }
@@ -345,17 +347,30 @@
 .elementos-busqueda { position: relative; }
 .elementos-busqueda > i { position: absolute; top: 50%; left: .65rem; color: var(--midas-muted); font-size: .8rem; transform: translateY(-50%); }
 .elementos-busqueda .form-control { padding-left: 1.9rem; border-color: rgba(87, 136, 160, .25); background: rgba(4, 14, 26, .6); font-size: .8rem; }
-.elementos-lista { max-height: 21rem; overflow-y: auto; padding-right: .15rem; scrollbar-color: #1b3b50 transparent; scrollbar-width: thin; }
+.elementos-lista { max-height: clamp(15rem, 52dvh, 32rem); overflow-y: auto; padding-right: .15rem; scrollbar-color: #1b3b50 transparent; scrollbar-width: thin; }
 .elementos-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .45rem; }
-.elemento-recuadro { display: grid; min-width: 0; gap: .15rem; padding: .55rem .7rem; border: 1px solid rgba(87, 136, 160, .25); border-radius: .55rem; background: linear-gradient(145deg, rgba(13, 34, 53, .7), rgba(7, 21, 34, .7)); color: var(--midas-text); text-align: left; transition: border-color .16s ease, background-color .16s ease; }
+.elemento-recuadro { display: grid; min-width: 0; gap: .15rem; padding: .55rem .7rem; border: 1px solid rgba(87, 136, 160, .25); border-radius: .55rem; background: linear-gradient(145deg, #0d2235, #0a1b2c); color: var(--midas-text); text-align: left; transition: border-color .16s ease, background-color .16s ease; }
 .elemento-recuadro:is(:hover, :focus-visible) { border-color: #087b8c; background: linear-gradient(100deg, rgba(0, 217, 232, .16), rgba(0, 217, 232, .05)); outline: 0; }
-.elemento-nombre { overflow: hidden; color: #eaf4fa; font-family: ui-monospace, Consolas, monospace; font-size: .76rem; text-overflow: ellipsis; white-space: nowrap; }
+.elemento-nombre { color: #eaf4fa; font-family: ui-monospace, Consolas, monospace; font-size: .76rem; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 .elemento-detalle { overflow: hidden; color: var(--midas-cyan); font-size: .74rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.elemento-recuadro.sin-dato { border-style: dashed; background: transparent; opacity: .65; }
+.elemento-recuadro.sin-dato { border-style: dashed; background: #0a1a2b; }
 .elemento-recuadro.sin-dato .elemento-detalle { color: var(--midas-muted); font-style: italic; }
-.elemento-recuadro.sin-dato:hover { opacity: 1; }
+.elemento-prisma .elemento-nombre { font-family: inherit; font-size: .8rem; font-weight: 600; }
 .elementos-separador { display: flex; align-items: center; gap: .6rem; margin: .8rem 0 .5rem; color: var(--midas-muted); font-size: .72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .elementos-separador::after { height: 1px; flex: 1; background: rgba(87, 136, 160, .2); content: ""; }
+.elementos-mas { display: flex; align-items: center; justify-content: center; gap: .25rem; width: 100%; padding: .3rem .5rem; border: 1px dashed rgba(0, 217, 232, .35); border-radius: .5rem; background: rgba(0, 217, 232, .06); color: var(--midas-cyan); font-size: .76rem; font-weight: 600; }
+.elementos-mas:hover, .elementos-mas:focus-visible { background: rgba(0, 217, 232, .14); outline: 0; }
+.elementos-mas[hidden] { display: none; }
+/* Variables ocultas por no tener dato: una línea discreta bajo la lista, con el detalle desplegable */
+.elementos-ocultas { color: var(--midas-muted); font-size: .74rem; }
+.elementos-ocultas[hidden] { display: none; }
+.elementos-ocultas summary { cursor: pointer; }
+.elementos-ocultas summary:hover { color: var(--midas-text); }
+.elementos-ocultas ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+/* Aviso de que una métrica usa una variable que su proyecto no tiene con dato (no se modifica la métrica) */
+.metrica-aviso-faltantes { padding: .55rem .75rem; border: 1px solid rgba(240, 173, 78, .45); border-left-width: 3px; border-radius: .5rem; background: rgba(240, 173, 78, .1); color: #f6c978; font-size: .8rem; line-height: 1.4; }
+.metrica-aviso-faltantes[hidden] { display: none; }
+.metrica-falta-dato { margin-top: .2rem; color: #f6c978; font-size: .74rem; line-height: 1.3; }
 .elementos-vacio { margin: 0; padding: .9rem .5rem; color: var(--midas-muted); font-size: .8rem; text-align: center; }
 .elementos-ayuda { margin: 0; color: var(--midas-muted); font-size: .72rem; }
 /* Operadores debajo de la ecuación, como teclas discretas */

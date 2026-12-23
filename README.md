@@ -2,7 +2,7 @@
 
 Aplicación web para consultar resultados por proyecto y administrar variables y métricas. El proyecto está compuesto por un frontend estático, una API en Node.js/Express y una base de datos PostgreSQL. Puede leer una réplica local de PRISMA, datos sintéticos de demostración o una base PostgreSQL autorizada configurada como solo lectura. La integración vigente con PRISMA es por su API; la conexión directa a su base no debe usarse con datos reales.
 
-> **Estado de integraciones:** Power BI todavía no está conectado a MIDAS. MIDAS puede leer la API de PRISMA (solo lectura, apagada por defecto). Este proyecto tampoco tiene una configuración Docker validada.
+> **Estado de integraciones:** Power BI todavía no está conectado a MIDAS. MIDAS puede leer la API de PRISMA (solo lectura, apagada por defecto).
 
 ## Contenido
 
@@ -31,9 +31,10 @@ Aplicación web para consultar resultados por proyecto y administrar variables y
 - Administra variables personalizadas y métricas por proyecto.
 - Permite revisar una métrica antes de activarla; las métricas activas aparecen en el Resumen y las desactivadas quedan en el historial.
 - Organiza las métricas en grupos: los resultados de un mismo grupo se suman.
-- Asigna cada métrica a un nivel de detalle: **detalle global** (se suma con todas las iniciativas y también se ve en su iniciativa) o **detalle por iniciativa** (solo en su iniciativa).
+- Asigna cada métrica a un nivel de detalle: **detalle anual** (suma de los meses cerrados de cada grupo; el mes pasa solo desde el global y se guarda), **detalle global** (se suma con todas las iniciativas y también se ve en su iniciativa) o **detalle por iniciativa** (solo en su iniciativa).
+- Muestra el **Detalle anual** como primera vista del Resumen: gráfico de crecimiento del ahorro, cascada de horas hombre, resultado de cada grupo y totales por grupo, con selección de año y moneda (cada mes se convierte con su propio tipo de cambio).
 - Expone los niveles de detalle como una API de solo lectura (`/api/capas`).
-- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país. Los tipos de cambio se leen automáticamente cada 24 horas desde una API de tipos de cambio y se guardan como el valor del mes, sin tener que actualizarlos a mano.
+- Muestra el Resumen en español, inglés o portugués y convierte el ahorro a la moneda de cada país. Los tipos de cambio se leen automáticamente desde una API al comenzar cada mes y se guardan como el valor de ese mes, que no cambia durante el mes; la página de tipos de cambio conserva el historial de cada mes.
 - Entrega una API de informes (`/api/informes`) con totales mensuales y anuales, el detalle por iniciativa, el detalle por ejecución y el historial de tipos de cambio, en JSON o CSV.
 - Muestra en el detalle global del Resumen un indicador de horas ahorradas acumuladas por mes (todos los proyectos), con selección de mes.
 - Incluye una evolución mensual por grupo hasta el mes que se elija, basada en los datos leídos de la API de PRISMA.
@@ -227,7 +228,7 @@ Cierra la pestaña del frontend y detén el backend con `Ctrl+C` en la terminal 
 ## Cómo usar la aplicación
 
 1. **Iniciar sesión:** introduce el correo y la contraseña de una cuenta activa.
-2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se leen solos de la API cada 24 horas; desde el selector se abre la página **Tipos de cambio** (`resumen/tipos-cambio.html`), que muestra de dónde salió cada valor y cuándo se leyó.
+2. **Resumen:** después de ingresar, MIDAS presenta los resultados de métricas activas. El **detalle global** consolida los grupos de todas las iniciativas; el **detalle por iniciativa** muestra cada iniciativa. El selector de moneda muestra cuánto vale un dólar en cada moneda. Esos valores se leen solos de la API al comenzar cada mes y quedan fijos todo el mes; desde el selector se abre la página **Tipos de cambio** (`resumen/tipos-cambio.html`), que muestra de dónde salió cada valor y cuándo se leyó.
 3. **Panel de administración:** desde el Resumen abre el panel para gestionar variables, grupos y métricas según los permisos de tu rol.
 4. **Usuarios y permisos:** desde el menú del perfil abre **Usuarios y permisos** (`admin/usuarios.html`). La pestaña **Cuentas** lista las cuentas; al elegir una se abre a la derecha su editor (datos, rol con lo que podrá hacer, contraseña y estado de la cuenta), sin ventanas emergentes. La pestaña **Roles y permisos** muestra una tabla con un permiso por fila y un rol por columna: marca o desmarca y pulsa **Guardar cambios**.
 5. **Variables:** administra las variables personalizadas. Cada una muestra qué métricas activas la usan; para desactivarla, primero hay que desactivar esas métricas. Si una métrica enviada ya la usó, su valor no se edita. Las variables de PRISMA se ven al armar la ecuación.
@@ -308,6 +309,7 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 | `GET` | `/api/capas/global?moneda=COP` | Detalle global: total de cada grupo y aporte de cada iniciativa. |
 | `GET` | `/api/capas/iniciativa?moneda=COP` | Detalle por iniciativa: cada iniciativa con sus grupos (nivel 2 y 3). |
 | `GET` | `/api/capas/iniciativa/:proyectoId` | Detalle de una iniciativa. |
+| `GET` | `/api/capas/anual?anio=2026&moneda=COP` | Detalle anual: por grupo, la suma de los meses cerrados del año (el ahorro se convierte con la tasa de cada mes). |
 | `POST` | `/dashboard/ejemplos` | Crear dos borradores de demostración para un proyecto `[DEMO]`. |
 | `GET` | `/historial` | Consultar métricas desactivadas. |
 | `GET`, `POST`, `PUT`, `PATCH` | `/usuarios` y `/usuarios/:id` | Administrar cuentas (`usuarios.gestionar`). |
@@ -320,7 +322,7 @@ La API local está en `http://localhost:3000`. Las rutas protegidas requieren un
 
 El ahorro se calcula en dólares y se convierte a la moneda de cada país con el tipo de cambio **del mes**.
 
-- **Cada 24 horas:** MIDAS lee los valores de una API de tipos de cambio (por defecto [ExchangeRate-API](https://www.exchangerate-api.com/), `https://open.er-api.com/v6/latest/USD`, sin clave) y los guarda en `tipo_cambio_mes` como el valor de ese mes. Revisa cada hora: el día 1 guarda las tasas del mes nuevo y, durante el mes, vuelve a leer las que tengan 24 h o más.
+- **Cada mes:** MIDAS lee los valores de una API de tipos de cambio (por defecto [ExchangeRate-API](https://www.exchangerate-api.com/), `https://open.er-api.com/v6/latest/USD`, sin clave) y los guarda en `tipo_cambio_mes` como el valor de ese mes. Revisa cada hora: el día 1 guarda las tasas del mes nuevo y durante el mes no vuelve a leerlas (el valor del mes queda fijo; cada mes anterior se conserva en el historial).
 - **Al reiniciar el servidor:** si faltan tasas del mes en curso o la última lectura tiene más de 24 h, las lee en ese momento. Si no, no vuelve a llamar a la API.
 - **Si la API falla:** no se guarda nada, queda un aviso en los logs del sistema y se reintenta a la hora. Mientras tanto se usan las últimas tasas guardadas.
 - **Sin ingreso manual:** los valores salen solo de la API; la página **Tipos de cambio** es de consulta y muestra de dónde salió cada valor. No hay que actualizarlos a mano: el servidor vuelve a leer las tasas del mes cada 24 h (y al reiniciar, si faltan o tienen más de 24 h). Al cerrar el mes queda guardada su última lectura.
@@ -335,15 +337,17 @@ Todo lo necesario para que otro sistema (Power BI, Excel, un reporte) arme sus i
 | Ruta | Parámetros | Devuelve |
 |---|---|---|
 | `GET /api/informes` | — | Índice de informes disponibles. |
+| `GET /api/informes/todo` | `moneda`, `desde=AAAA-MM` (opcional), `formato`, `tabla` (solo CSV) | Todo de una vez y sin escribir fechas: cada mes desde el primero con datos hasta el mes en curso, el total, cada iniciativa de cada mes y las ejecuciones que aún tienen detalle. En CSV, `tabla=iniciativas` (por defecto), `meses` o `ejecuciones`. |
 | `GET /api/informes/mensual` | `mes=AAAA-MM`, `moneda`, `formato` | Totales del mes (ahorro, horas hombre, minutos, ejecuciones por estatus, tasa de éxito) y el detalle por iniciativa. |
 | `GET /api/informes/anual` | `anio=AAAA`, `moneda`, `formato` | Totales de cada mes del año (hasta el mes en curso) y del año completo. |
 | `GET /api/informes/iniciativas` | `mes=AAAA-MM`, `moneda`, `formato` | Cada iniciativa: ahorro mensual, ahorro generado en el mes, horas, minutos y ejecuciones. |
 | `GET /api/informes/ejecuciones` | `mes=AAAA-MM`, `iniciativa`, `estatus`, `moneda`, `formato` | Cada ejecución del mes con su ahorro, ahorro por caso, horas y minutos. |
 | `GET /api/informes/tipos-cambio` | `anio=AAAA`, `formato` | El tipo de cambio guardado en cada mes. |
 
+- **Sin cambiar fechas:** sin `mes` o `anio`, cada ruta usa el mes o el año en curso, y `/todo` llega siempre hasta el mes en curso: al pasar el mes, la misma dirección ya trae el mes nuevo.
 - **Moneda:** los montos se entregan en dólares; `?moneda=COP` los convierte con el tipo de cambio de ese mes. Las horas y los minutos no se convierten.
 - **Formato:** JSON por defecto; `?formato=csv` descarga un archivo CSV (UTF-8, separado por comas, decimales con punto) que Excel y Power BI abren directo.
-- **Ahorro:** `ahorro` es lo que cada iniciativa generó en el mes (valor mensual × días en operación del mes), igual que el Detalle global. `ahorro_ejecuciones` es la suma de sus ejecuciones exitosas; difiere solo en las iniciativas que no corrieron en el mes.
+- **Ahorro:** `ahorro` es lo que cada iniciativa generó en el mes según sus métricas (valor mensual × días en operación del mes), igual que el Detalle global. `ahorro_ejecuciones` es la suma del cálculo de sus ejecuciones exitosas, el mismo del Detalle por ejecución: (casos × tiempo de 1 caso a mano − duración de la ejecución) × `costo_hora_hombre_usd`. Los dos coinciden cuando la métrica de ahorro es `api_horas_ahorradas * costo_hora_hombre_usd`.
 - **Meses cerrados:** al cerrar un mes, MIDAS guarda su resultado por iniciativa y borra el detalle de cada ejecución, así que `/ejecuciones` de un mes cerrado puede venir vacío; sus totales siguen en `/mensual` y `/anual`.
 
 Ejemplo en PowerShell:
@@ -417,7 +421,14 @@ Pruebas: `npm test` desde `backend`. Las de sincronización necesitan una base P
 
 ### Docker
 
-El proyecto aún no cuenta con `Dockerfile`, `docker-compose.yml` ni configuración Docker validada. Para prepararlo para un servidor se debe definir cómo se alojará PostgreSQL (contenedor o servicio administrado), dónde se guardarán los secretos, la URL del frontend/API, la red y los respaldos. No se deben incluir contraseñas ni secretos en imágenes, archivos versionados o logs.
+MIDAS incluye `Dockerfile`, `docker-compose.yml` y `.dockerignore`. Levanta dos contenedores: `midas-web` (backend y frontend, puerto 3000) y `midas-db` (PostgreSQL de MIDAS), conectados a la red del PRISMA local.
+
+1. Copia `.env.docker.example` a `.env.docker` y completa los valores (nunca se sube a Git). Define también `MIDAS_DB_PASSWORD`.
+2. Levanta PRISMA primero; si su red no existe, Compose se detiene.
+3. `docker compose up -d --build`. La imagen **copia** `backend/` y `frontend/`: tras cada cambio hay que reconstruir con `docker compose up -d --build midas-web`.
+4. No ejecutes `npm start` a la vez: usan el mismo puerto 3000.
+
+Los logs de auditoría y del sistema se copian a `logs/`. No incluyas contraseñas ni secretos en imágenes, archivos versionados o logs.
 
 ## Seguridad y datos
 
@@ -463,7 +474,9 @@ DashboardPostgres/
 │   ├── prismaProyectos.js    # proyectos y fuente de datos
 │   ├── prismaVariables.js    # variables api_*
 │   ├── ecuaciones.js
-│   ├── capas.js              # niveles de detalle (global y por iniciativa)
+│   ├── capas.js              # niveles de detalle (anual, global y por iniciativa)
+│   ├── detalleAnual.js       # detalle anual: cierre mensual por grupo
+│   ├── archivoLogs.js        # copia de los logs a archivos
 │   ├── tiposCambio.js        # tipo de cambio de cada mes, automático
 │   ├── permisos.js           # catálogo de permisos y permisos de cada rol
 │   ├── informes.js           # API de informes (JSON y CSV)
@@ -495,6 +508,9 @@ DashboardPostgres/
 │       └── inicio.html
 ├── scripts/
 │   └── check-mojibake.js
+├── Dockerfile
+├── docker-compose.yml
+├── .env.docker.example       # plantilla; el .env.docker real no se sube
 └── README.md
 ```
 

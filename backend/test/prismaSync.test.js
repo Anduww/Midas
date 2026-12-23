@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Pool } = require("pg");
 const { ErrorPrisma } = require("../prismaApi");
-const { crearSincronizacionPrisma, prepararTablasPrisma, diasRecuperables } = require("../prismaSync");
+const { crearSincronizacionPrisma, prepararTablasPrisma, diasRecuperables, diasEnCurso } = require("../prismaSync");
 const { consultarFuenteApiPrisma } = require("../prismaVariables");
 const { crearProyectosPrisma, codigoDeProyecto, idsDeLaCopia, horasMensuales, coberturaAnual } = require("../prismaProyectos");
 
@@ -72,6 +72,14 @@ test("días recuperables: mes anterior completo, días cerrados en Santiago y ma
     assert.equal(d.at(-1), "2026-11-03");
     assert.equal(diasRecuperables(new Date("2026-11-04T03:30:00Z")).at(-1), "2026-11-02"); // 00:30 del 04 en Santiago: aún no
     assert.equal(diasRecuperables(new Date("2026-11-04T04:30:00Z")).at(-1), "2026-11-03");
+});
+
+test("días en curso: los que siguen al último día cerrado, hasta hoy", () => {
+    assert.deepEqual(diasEnCurso(new Date("2026-11-04T15:00:00Z")), ["2026-11-04"]);
+    assert.deepEqual(diasEnCurso(new Date("2026-11-04T03:30:00Z")), ["2026-11-03", "2026-11-04"]); // dentro del margen
+    // Lo cerrado y lo en curso no se solapan ni dejan huecos
+    const ahora = new Date("2026-11-04T03:30:00Z");
+    assert.equal(diasRecuperables(ahora).at(-1), "2026-11-02");
 });
 
 test("código de proyecto: columna o prefijo del nombre", () => {

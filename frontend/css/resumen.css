@@ -44,7 +44,7 @@
 .mes-encabezado h2 { margin: 0; color: var(--midas-cyan); font-size: 1.25rem; font-weight: 700; letter-spacing: .08em; }
 .mes-selector { position: absolute; right: 0; display: inline-flex; align-items: center; gap: .4rem; margin: 0; color: var(--midas-cyan); }
 .mes-selector .form-select { width: auto; text-transform: capitalize; }
-.mes-tarjetas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.mes-tarjetas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
 .mes-tarjeta { --tono: var(--midas-cyan); display: grid; justify-items: center; gap: .35rem; padding: 1rem .8rem; border: 1px solid color-mix(in srgb, var(--tono) 45%, transparent); border-radius: .7rem; background: linear-gradient(180deg, color-mix(in srgb, var(--tono) 10%, transparent), rgba(4, 14, 26, .6)); text-align: center; }
 .mes-tarjeta > i { color: var(--tono); font-size: 3rem; line-height: 1.1; filter: drop-shadow(0 0 .8rem color-mix(in srgb, var(--tono) 45%, transparent)); }
 .mes-tarjeta-ahorro { --tono: #20c964; }
@@ -170,14 +170,24 @@
 }
 
 /* Selector de moneda con los tipos de cambio adentro */
-.boton-moneda { padding-right: .7rem; color: var(--midas-text); cursor: pointer; }
+/* Misma medida que el botón del perfil: icono en círculo, mismo relleno y ancho mínimo */
+.boton-moneda { gap: .7rem; min-width: 11.5rem; padding: .3rem .85rem .3rem .4rem; color: var(--midas-text); cursor: pointer; }
+.boton-moneda > i:first-child { display: inline-grid; flex: 0 0 auto; width: 2.2rem; height: 2.2rem; place-items: center; border: 1.5px solid var(--midas-cyan); border-radius: 50%; background: rgba(0, 217, 232, .1); color: #f5fbff; font-size: 1rem; }
+.boton-moneda .boton-cuenta-flecha { margin-left: auto; color: var(--midas-muted); font-size: .7rem; }
+.boton-moneda[aria-expanded="true"] .boton-cuenta-flecha { color: var(--midas-cyan); transform: rotate(180deg); }
+/* En pantallas grandes, moneda y perfil son dos columnas iguales: mismo ancho y mismo alto */
+@media (min-width: 768px) {
+    .encabezado-acciones { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(11.5rem, 1fr); align-items: stretch; }
+    .encabezado-acciones > .dropdown > .boton-moneda, .encabezado-acciones > .dropdown > .boton-cuenta { width: 100%; height: 100%; }
+}
 .boton-moneda:is(:hover, :focus-visible, [aria-expanded="true"]) { border-color: var(--midas-cyan); outline: 0; }
 .boton-moneda-texto { display: grid; line-height: 1.15; text-align: left; }
 .boton-moneda-texto strong { font-size: .84rem; font-weight: 600; }
 .boton-moneda-texto small { color: var(--midas-muted); font-size: .7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .panel-tasas { width: min(26rem, calc(100vw - 2rem)); padding: .6rem; border: 1px solid #155166; border-radius: .75rem; background: linear-gradient(145deg, #0d2235, #06121f); color: var(--midas-text); }
-.panel-tasas-base { display: flex; gap: .55rem; margin: 0 0 .45rem; padding: .55rem .65rem; border-radius: .5rem; background: rgba(0, 217, 232, .07); color: var(--midas-text); font-size: .76rem; }
-.panel-tasas-base > i { color: var(--midas-cyan); }
+.panel-tasas-base { display: flex; flex: none; align-items: flex-start; gap: .55rem; height: auto; min-height: max-content; margin: 0 0 .5rem; padding: .65rem .75rem; border-radius: .5rem; background: rgba(0, 217, 232, .08); color: #e3f3f8; font-size: .82rem; line-height: 1.45; overflow: visible; }
+.panel-tasas-base > i { flex: none; margin-top: .12rem; color: var(--midas-cyan); }
+.panel-tasas-base > span { flex: 1 1 auto; min-width: 0; overflow: visible; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .panel-tasas-lista { display: grid; gap: .15rem; max-height: min(22rem, 55vh); overflow-y: auto; scrollbar-color: #1b3b50 transparent; scrollbar-width: thin; }
 .moneda-opcion { display: flex; width: 100%; align-items: center; gap: .75rem; padding: .45rem .65rem; border: 0; border-radius: .5rem; background: transparent; color: var(--midas-text); font-size: .82rem; text-align: left; }
 .moneda-opcion:is(:hover, :focus-visible) { background: rgba(0, 217, 232, .09); outline: 0; }
@@ -266,6 +276,8 @@ html.transicion-saliendo .transicion-sonda { opacity: 0; visibility: hidden; tra
 .ejec-tono-ahorro strong { font-size: 1.45rem; }
 .ejec-nota-ahorro { margin: -.35rem 0 0; }
 .ejec-ahorro { color: #6be99b; font-weight: 600; }
+.ejec-metrica { background: rgba(0, 217, 232, .14); color: var(--midas-cyan); }
+.ejec-fila-metrica { background: rgba(0, 217, 232, .05); }
 .ejec-indicador { display: flex; align-items: center; gap: .7rem; padding: .75rem .9rem; }
 .ejec-indicador > i { color: var(--midas-cyan); font-size: 1.35rem; }
 .ejec-indicador div { display: grid; min-width: 0; }
@@ -299,6 +311,16 @@ html.transicion-saliendo .transicion-sonda { opacity: 0; visibility: hidden; tra
 .ejec-ver:hover { background: rgba(0, 217, 232, .12); color: #48e1ef; }
 .ejec-paginacion .btn { display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; }
 .ejec-paginacion { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin-top: .65rem; color: var(--midas-muted); font-size: .78rem; }
+/* Cálculo de una ejecución (en su detalle): un caso a mano frente a la ejecución, como en la planilla */
+.ejec-calculo-bloque { display: grid; gap: .5rem; margin-bottom: 1.1rem; padding-bottom: 1rem; border-bottom: 1px solid rgba(87, 136, 160, .2); }
+.ejec-calculo-bloque h6 { margin: 0; color: var(--midas-cyan); font-size: .85rem; font-weight: 600; }
+.ejec-calculo { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.ejec-calculo th, .ejec-calculo td { padding: .45rem .6rem; border-bottom: 1px solid rgba(87, 136, 160, .16); white-space: nowrap; }
+.ejec-calculo thead th { color: var(--midas-muted); font-size: .75rem; font-weight: 500; text-align: right; }
+.ejec-calculo tbody th { color: var(--midas-muted); font-weight: 500; }
+.ejec-calculo .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ejec-calculo .ejec-calculo-resultado { font-weight: 600; }
+.ejec-calculo .ejec-calculo-total .ejec-calculo-resultado { color: #20c964; font-weight: 700; }
 .ejec-detalle { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: .4rem 1rem; margin: 0; font-size: .85rem; }
 .ejec-detalle dt { color: var(--midas-muted); font-weight: 500; }
 .ejec-detalle dd { margin: 0; overflow-wrap: anywhere; }
@@ -331,6 +353,8 @@ html.transicion-saliendo .transicion-sonda { opacity: 0; visibility: hidden; tra
 .iniciativa-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .iniciativa-cabecera h2 { margin: 0 0 .35rem; color: #f5fbff; font-size: 1.15rem; font-weight: 700; line-height: 1.3; }
 .iniciativa-ver-ejecuciones { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .4rem; padding: .35rem .8rem; border: 1px solid rgba(0, 217, 232, .4); border-radius: 999px; color: #48e1ef; font-size: .78rem; text-decoration: none; }
+.iniciativa-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+button.iniciativa-ver-ejecuciones { background: transparent; cursor: pointer; }
 .iniciativa-ver-ejecuciones:hover { background: rgba(0, 217, 232, .12); color: #48e1ef; }
 .iniciativa-cifras { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; }
 .iniciativa-mes { display: grid; gap: .4rem; min-width: 0; }
@@ -409,3 +433,119 @@ html.transicion-saliendo .transicion-sonda { opacity: 0; visibility: hidden; tra
 @media (min-width: 576px) and (max-width: 1199.98px) {
     .ejec-indicadores { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Tipos de cambio: historial por mes */
+.tasas-historial { margin-top: 1rem; }
+.tasas-historial-cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
+.tabla-historial-tasas th.num, .tabla-historial-tasas td.num { text-align: right; white-space: nowrap; }
+.tasa-cambio { display: block; color: var(--midas-muted); font-size: .72rem; }
+.tasa-cambio.tasa-sube { color: #6be99b; }
+.tasa-cambio.tasa-baja { color: #ff8a8a; }
+.ejec-metricas-tabla thead th { text-align: left; }
+.ejec-metricas-tabla thead th.num { text-align: right; }
+.ejec-metricas-tabla td, .ejec-metricas-tabla th { white-space: normal; }
+
+/* Historial de tipos de cambio: filtros arriba a la derecha y tabla menos cargada */
+.filtros-historial { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.filtros-historial[hidden] { display: none; }
+.filtro-historial { display: grid; gap: .2rem; color: var(--midas-muted); font-size: .7rem; font-weight: 500; letter-spacing: .03em; text-transform: uppercase; }
+.filtro-historial .form-select { min-width: 6.5rem; }
+.tasas-historial-nota { margin: 0 0 1rem; }
+.tabla-historial-tasas { font-size: .84rem; }
+.tabla-historial-tasas tbody th { text-transform: capitalize; }
+.tabla-historial-tasas .tasa-valor { color: #f5fbff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tasa-cambio-linea { font-variant-numeric: tabular-nums; color: var(--midas-muted); }
+.tasa-cambio-linea.tasa-sube { color: #6be99b; }
+.tasa-cambio-linea.tasa-baja { color: #ff8a8a; }
+.tabla-historial-tasas th:first-child, .tabla-historial-tasas td:first-child { position: sticky; left: 0; background: #0a1a2a; z-index: 1; }
+
+/* El selector de moneda está dentro del encabezado: ahí ".encabezado p" limitaba a 1-2 líneas y cortaba el texto de la moneda base */
+.encabezado .panel-tasas-base, .encabezado .panel-tasas-nota {
+    display: flex; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; -webkit-box-orient: horizontal;
+}
+.encabezado .panel-tasas-nota { display: block; }
+.ejec-metrica-desc { display: block; color: var(--midas-muted); font-size: .72rem; font-weight: 400; white-space: normal; }
+
+/* Historial de tipos de cambio: tarjetas por moneda y por mes (mismo lenguaje que las tarjetas del Resumen) */
+.hist-contenido { display: grid; gap: 1.1rem; }
+.hist-monedas, .hist-meses { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); }
+.hist-meses { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr)); }
+.hist-tarjeta, .hist-mes, .hist-resumen { --tono: var(--midas-cyan); border: 1px solid color-mix(in srgb, var(--tono) 38%, transparent); border-radius: .8rem; background: linear-gradient(165deg, color-mix(in srgb, var(--tono) 11%, transparent), rgba(4, 14, 26, .65)); }
+.hist-tarjeta, .hist-mes { display: grid; align-content: start; gap: .55rem; padding: 1rem 1.05rem .85rem; color: var(--midas-text); text-align: left; }
+.hist-tarjeta { width: 100%; font: inherit; cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.hist-tarjeta:is(:hover, :focus-visible) { border-color: var(--midas-cyan); box-shadow: 0 .4rem 1.4rem color-mix(in srgb, var(--midas-cyan) 16%, transparent); transform: translateY(-2px); outline: 0; }
+.hist-tarjeta-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; min-height: 1.9rem; }
+.hist-codigo { display: block; color: var(--midas-cyan); font-size: 1.05rem; font-weight: 700; letter-spacing: .06em; }
+.hist-nombre { display: block; max-width: 9.5rem; overflow: hidden; color: var(--midas-muted); font-size: .74rem; text-overflow: ellipsis; white-space: nowrap; }
+.hist-valor { color: #f5fbff; font-size: clamp(1.45rem, 1.1rem + 1vw, 1.9rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
+.hist-cambio { display: inline-flex; width: fit-content; align-items: center; padding: .18rem .55rem; border-radius: 99rem; background: rgba(87, 136, 160, .16); color: var(--midas-muted); font-size: .72rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hist-cambio.tasa-sube { background: rgba(32, 201, 100, .15); color: #6be99b; }
+.hist-cambio.tasa-baja { background: rgba(255, 99, 99, .14); color: #ff9c9c; }
+.hist-cambio-vacio { font-weight: 500; }
+.hist-tarjeta-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .6rem; padding-top: .55rem; border-top: 1px solid rgba(87, 136, 160, .18); color: var(--midas-muted); font-size: .72rem; }
+.hist-grafica { display: block; width: 100%; height: auto; max-height: 3.2rem; overflow: visible; }
+.hist-linea { fill: none; stroke: var(--tono); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hist-linea-suave { opacity: .35; stroke-dasharray: 3 5; }
+.hist-area { fill: color-mix(in srgb, var(--tono) 14%, transparent); stroke: none; }
+.hist-punto { fill: var(--tono); stroke: #04101c; stroke-width: 2; }
+.hist-mes-actual { --tono: #20c964; }
+.hist-mes-nombre { color: #f5fbff; font-size: .95rem; }
+.hist-insignia { padding: .12rem .5rem; border-radius: 99rem; background: rgba(32, 201, 100, .16); color: #6be99b; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.hist-resumen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 1.2rem; padding: 1.2rem 1.4rem; }
+.hist-resumen-datos { display: grid; justify-items: start; gap: .5rem; }
+.hist-resumen-etiqueta { color: var(--midas-muted); font-size: .78rem; }
+.hist-resumen-valor { color: #f5fbff; font-size: clamp(1.8rem, 1.3rem + 1.6vw, 2.6rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; overflow-wrap: anywhere; }
+.hist-resumen-nota { color: var(--midas-muted); font-size: .74rem; }
+.hist-resumen-grafica .hist-grafica { max-height: 7rem; }
+.hist-titulo { margin: .2rem 0 -.2rem; color: #f5fbff; font-size: .87rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+@media (max-width: 640px) {
+    .hist-resumen { grid-template-columns: minmax(0, 1fr); }
+    .hist-monedas, .hist-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .hist-tarjeta, .hist-mes { padding: .8rem .75rem .7rem; }
+    .hist-nombre { max-width: 100%; }
+    .hist-tarjeta-cabeza { flex-wrap: wrap; }
+}
+@media (max-width: 340px) { .hist-monedas, .hist-meses { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .hist-tarjeta { transition: none; } .hist-tarjeta:is(:hover, :focus-visible) { transform: none; } }
+.hist-volver { justify-self: start; gap: .45rem; }
+
+/* Detalle anual (nivel 4) */
+.anual-barra { gap: .5rem 1rem; }
+.anual-barra-etiqueta { color: var(--midas-muted); font-size: .74rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.anual-barra .ejec-estado { margin: 0 0 0 auto; }
+.anual-graficas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espacio, 1rem); }
+.anual-grafico { display: flex; min-width: 0; flex-direction: column; }
+.anual-grafico .nota { margin: 0 0 .6rem; }
+.anual-lienzo { flex: 1 1 auto; min-height: 12rem; }
+.anual-svg { display: block; width: 100%; height: auto; }
+.ag-rejilla { stroke: rgba(87, 136, 160, .22); stroke-width: 1; }
+.ag-eje { fill: var(--midas-muted); font-size: 11px; }
+.ag-valor { fill: #f5fbff; font-size: 12px; font-weight: 700; }
+.ag-linea { fill: none; stroke: #20c9a6; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.5; }
+.ag-area { fill: rgba(32, 201, 166, .16); }
+.ag-punto { fill: #0a1a2a; stroke: #20c9a6; stroke-width: 2; }
+.ag-barra { fill: #00d9e8; opacity: .85; }
+.ag-barra-total { fill: #f5b942; opacity: 1; }
+.ag-conector { stroke: rgba(87, 136, 160, .55); stroke-dasharray: 3 3; stroke-width: 1; }
+.anual-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--espacio, 1rem); }
+.anual-grupo { display: flex; align-items: flex-start; gap: .8rem; padding: .8rem 1rem; }
+.anual-grupo > i { display: grid; flex: 0 0 auto; width: 2.2rem; height: 2.2rem; place-items: center; border: 1px solid rgba(0, 217, 232, .3); border-radius: .7rem; background: rgba(0, 217, 232, .08); color: var(--midas-cyan); font-size: 1rem; }
+.anual-grupo > div { display: grid; min-width: 0; flex: 1; gap: .15rem; }
+.anual-grupo-nombre { overflow: hidden; color: var(--midas-muted); font-size: .72rem; font-weight: 600; letter-spacing: .03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.anual-grupo strong { color: #f5fbff; font-size: clamp(.95rem, .85rem + .35vw, 1.15rem); font-variant-numeric: tabular-nums; }
+.anual-grupo small { color: var(--midas-muted); font-size: .72rem; }
+.anual-grupo-datos { display: grid; gap: .25rem; margin: .45rem 0 0; padding-top: .5rem; border-top: 1px solid rgba(87, 136, 160, .2); font-size: .78rem; }
+.anual-grupo-datos > div { display: flex; justify-content: space-between; gap: 1rem; }
+.anual-grupo-datos dt { color: var(--midas-muted); font-weight: 400; }
+.anual-grupo-datos dd { margin: 0; color: var(--midas-text); font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 991.98px) {
+    .anual-graficas { grid-template-columns: minmax(0, 1fr); }
+    .anual-barra .ejec-estado { margin-left: 0; width: 100%; }
+}
+.anual-totales { display: grid; margin: 0; padding: 0; list-style: none; }
+.anual-total-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .75rem; padding: .6rem .2rem; border-top: 1px solid rgba(87, 136, 160, .18); font-size: .86rem; }
+.anual-total-fila:first-child { border-top: 0; }
+.anual-total-fila > i { color: var(--midas-cyan); font-size: 1rem; }
+.anual-total-nombre { flex: 1 1 8rem; min-width: 0; overflow: hidden; color: var(--midas-text); text-overflow: ellipsis; white-space: nowrap; }
+.anual-total-fila strong { color: #f5fbff; font-variant-numeric: tabular-nums; }
+.anual-total-fila small { flex-basis: 100%; padding-left: 1.75rem; color: var(--midas-muted); font-size: .72rem; }
