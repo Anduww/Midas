@@ -51,3 +51,6 @@ desktop.ini
 coverage/
 .nyc_output/
 npm-debug.log*
+
+# Notas privadas de seguridad (el repositorio es público)
+docs/puntos-que-cubrir.md
