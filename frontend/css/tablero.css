@@ -51,7 +51,8 @@
 .boton-barra { display: inline-flex; min-height: 2.9rem; align-items: center; gap: .6rem; padding: .4rem 1.1rem; border: 1px solid var(--midas-border); border-radius: .65rem; background: linear-gradient(145deg, #0d2235, #071522); color: var(--midas-text); font-size: .87rem; font-weight: 500; transition: border-color .16s ease, background-color .16s ease, color .16s ease; }
 .boton-barra > i { color: var(--midas-cyan); font-size: 1.05rem; }
 .boton-barra:is(:hover, :focus-visible, :active, .show) { border-color: var(--midas-cyan) !important; background: linear-gradient(145deg, #0e2c40, #0a1f30) !important; color: #f5fbff !important; }
-.boton-cuenta { gap: .7rem; padding: .3rem .85rem .3rem .4rem; }
+.boton-cuenta { gap: .7rem; min-width: 11.5rem; padding: .3rem .85rem .3rem .4rem; }
+.boton-cuenta > .boton-cuenta-texto { flex: 1 1 auto; }
 .boton-cuenta-iniciales { display: inline-grid; flex: 0 0 auto; width: 2.2rem; height: 2.2rem; place-items: center; border: 1.5px solid var(--midas-cyan); border-radius: 50%; background: rgba(0, 217, 232, .1); color: #f5fbff; font-size: .78rem; font-weight: 700; }
 .boton-cuenta-texto { text-align: left; line-height: 1.2; }
 .boton-cuenta-texto strong { display: block; color: #f5fbff; font-size: .85rem; font-weight: 600; }
@@ -65,6 +66,12 @@
 .menu-cuenta .dropdown-item:is(:hover, :focus-visible) { background: rgba(0, 217, 232, .09); color: #f5fbff; }
 .menu-cuenta .dropdown-item.text-danger, .menu-cuenta .dropdown-item.text-danger > i { color: #ff9c9c !important; }
 .menu-cuenta .dropdown-item.text-danger:is(:hover, :focus-visible) { background: rgba(255, 99, 99, .12); }
+.menu-cuenta-valor { margin-left: auto; color: var(--midas-muted); font-size: .78rem; }
+.ventana-idioma { border: 1px solid #155166; border-radius: .9rem; background: linear-gradient(145deg, #0d2235, #06121f); color: var(--midas-text); }
+.ventana-idioma .modal-header { border-bottom-color: rgba(87, 136, 160, .25); }
+.ventana-idioma .modal-title { display: flex; align-items: center; gap: .6rem; color: #f5fbff; font-size: 1rem; font-weight: 700; }
+.ventana-idioma .modal-title > i { color: var(--midas-cyan); }
+.ventana-idioma .btn-close { filter: invert(1) grayscale(1); }
 .menu-cuenta .dropdown-divider { margin: .4rem .25rem; border-color: rgba(87, 136, 160, .25); }
 
 @media (max-width: 1199.98px) {

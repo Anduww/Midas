@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { crearTiposCambio, leerTasas, mesDe } = require("../tiposCambio");
+const { crearTiposCambio, crearRelojApi, leerTasas, mesDe } = require("../tiposCambio");
 
 const MONEDAS = ["USD", "COP", "CLP"];
 
@@ -64,7 +64,7 @@ test("guarda las tasas del mes que faltan y actualiza la vigente", async () => {
     assert.strictEqual(pool.filas.length, 3); // USD, COP y CLP: el dólar también queda registrado desde la API
     assert.deepStrictEqual(pool.vigentes, { USD: 1, COP: 3494.2, CLP: 1023.1 });
     assert.strictEqual(avisos, 1);
-    // Otra revisión antes de 24 h (otro reinicio): no vuelve a llamar a la API
+    // Otra revisión el mismo mes (otro reinicio): no vuelve a llamar a la API
     const sinLlamar = crearTiposCambio({ pool, monedas: MONEDAS, fetch: async () => { throw new Error("no debe llamarse"); },
         ahora: () => new Date("2027-01-02T14:59:00Z") });
     assert.strictEqual((await sinLlamar.asegurarMes()).estado, "al_dia");
@@ -97,19 +97,46 @@ test("se puede apagar con TIPOS_CAMBIO_AUTOMATICO=false", () => {
     assert.strictEqual(servicio.iniciar({ TIPOS_CAMBIO_AUTOMATICO: "false" }), false);
 });
 
-test("a las 24 h vuelve a leer sola las tasas de la API, sin tocar las manuales", async () => {
+test("el valor del mes queda fijo: aunque pasen días no se vuelve a leer, y solo se completan las que faltan", async () => {
     const ahora = new Date("2027-01-15T15:00:00Z");
     const pool = basePrueba([
-        { mes: "2027-01-01", moneda: "USD", tasa: 1, fuente: "api", guardado_en: new Date("2027-01-14T16:00:00Z") },  // 23 h
+        { mes: "2027-01-01", moneda: "USD", tasa: 1, fuente: "api", guardado_en: new Date("2027-01-01T16:00:00Z") },
         { mes: "2027-01-01", moneda: "COP", tasa: 4100, fuente: "manual", guardado_en: new Date("2027-01-02T10:00:00Z") },
-        { mes: "2027-01-01", moneda: "CLP", tasa: 900, fuente: "api", guardado_en: new Date("2027-01-14T15:00:00Z") }   // 24 h
+        { mes: "2027-01-01", moneda: "CLP", tasa: 900, fuente: "api", guardado_en: new Date("2027-01-01T15:00:00Z") }
     ], () => ahora);
     const pedidas = [];
     const servicio = crearTiposCambio({ pool, monedas: MONEDAS, ahora: () => ahora,
         fetch: async (...args) => { pedidas.push(args); return respuestaApi({ COP: 3494.2, CLP: 1023.1 })(); } });
     const resultado = await servicio.asegurarMes();
-    assert.strictEqual(pedidas.length, 1);
-    assert.strictEqual(resultado.guardadas, 1);
-    assert.deepStrictEqual(pool.filas.map(f => [f.moneda, f.tasa, f.fuente]), [["USD", 1, "api"], ["COP", 4100, "manual"], ["CLP", 1023.1, "api"]]);
-    assert.deepStrictEqual(pool.vigentes, { CLP: 1023.1 });
+    assert.strictEqual(pedidas.length, 0);
+    assert.strictEqual(resultado.estado, "al_dia");
+    assert.deepStrictEqual(pool.filas.map(f => [f.moneda, f.tasa, f.fuente]), [["USD", 1, "api"], ["COP", 4100, "manual"], ["CLP", 900, "api"]]);
+    assert.deepStrictEqual(pool.vigentes, {});
+});
+
+test("el reloj usa la fecha de la API y no la del servidor", async () => {
+    const local = new Date("2026-12-31T10:00:00Z"); // servidor atrasado
+    const reloj = crearRelojApi({
+        relojLocal: () => local,
+        fuentes: [{ nombre: "falsa", url: "x", leer: async r => new Date((await r.json()).d) }],
+        fetch: async () => ({ ok: true, json: async () => ({ d: "2027-01-01T15:00:00Z" }) })
+    });
+    await reloj.actualizar();
+    assert.equal(reloj.fuente(), "falsa");
+    assert.equal(mesDe(reloj.ahora()), "2027-01-01");
+});
+
+test("si la primera API de fechas falla, prueba la siguiente; si todas fallan usa el reloj local", async () => {
+    const local = new Date("2027-02-10T12:00:00Z");
+    const fuentes = [
+        { nombre: "a", url: "a", leer: async () => new Date("2030-01-01") },
+        { nombre: "b", url: "b", leer: async () => new Date("2027-02-10T12:00:00Z") }
+    ];
+    const a = crearRelojApi({ relojLocal: () => local, fuentes, fetch: async url => url === "a" ? { ok: false } : { ok: true } });
+    await a.actualizar();
+    assert.equal(a.fuente(), "b");
+    const todasFallan = crearRelojApi({ relojLocal: () => local, fuentes, fetch: async () => { throw new Error("sin red"); } });
+    await todasFallan.actualizar();
+    assert.equal(todasFallan.fuente(), null);
+    assert.equal(todasFallan.ahora().getTime(), local.getTime());
 });

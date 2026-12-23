@@ -132,10 +132,12 @@ function crearProyectosPrisma({ pool, prismaPool, env = process.env }) {
 
 // Serie mensual de HH reales de las mediciones vigentes. Una medición que abarca varios meses no se reparte
 // y una que se cruza con otra del mismo proyecto no se suma dos veces: ambas se cuentan como omitidas.
-async function horasMensuales(pool, maxMeses = 36) {
+// soloCodigos: subconsulta SQL con los códigos (en mayúsculas) que se cuentan; sin ella, todas las iniciativas
+async function horasMensuales(pool, maxMeses = 36, soloCodigos = null) {
     const r = await pool.query(
         `SELECT codigo, periodo_desde::text AS desde, periodo_hasta::text AS hasta, hh_reales
          FROM public.prisma_medicion WHERE no_vigente_en IS NULL AND hh_reales IS NOT NULL
+         ${soloCodigos ? "AND upper(codigo) IN " + soloCodigos : ""}
          ORDER BY codigo, periodo_desde, periodo_hasta`);
     const porMes = new Map();
     let omitidas = 0, codigo = null, tope = "";

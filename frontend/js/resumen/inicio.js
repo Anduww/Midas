@@ -23,8 +23,6 @@ const estado = {
     horas: undefined,
     mesSeleccionado: "",
     meses: new Map(), // "2026-01" -> { cargando, error, actual, anterior }
-    anioSeleccionado: null,
-    anios: new Map(), // 2026 -> { cargando, error, actual, anterior, hastaMes }
     tiposCambio: null,
     inicioContador: null,
     ejecucionesPrisma: null,
@@ -99,6 +97,7 @@ function aplicarTextosFijos() {
     document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
     if (window.actualizarTextoTemaMidas) window.actualizarTextoTemaMidas();
     document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
+    document.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = t(el.dataset.i18nTitle); });
     document.getElementById("rolUsuario").textContent =
         TEXTOS_RESUMEN[idioma]["rol_" + usuarioInicio.rol] ? t("rol_" + usuarioInicio.rol) : usuarioInicio.rol || "";
 }
@@ -171,6 +170,7 @@ function pintarMonedas() {
 // Vuelve a pintar todo con el idioma y la moneda actuales
 function repintar() {
     aplicarTextosFijos();
+    pintarIdiomas();
     mostrarVista(false);
     if (estado.estadoClave) actualizarEstadoResumen(estado.estadoClave, estado.estadoDatos);
     if (estado.metricas) actualizarIndicadores(estado.metricas, estado.proyectosPrisma, estado.horas);
@@ -178,12 +178,31 @@ function repintar() {
     pintarMonedas();
 }
 
-document.getElementById("selectorIdioma").value = idioma;
-document.getElementById("selectorIdioma").addEventListener("change", evento => {
-    idioma = evento.target.value;
-    localStorage.setItem("midas.idioma", idioma);
-    repintar();
-});
+// Idiomas disponibles: se elige en la ventana «Idioma» del menú del perfil
+const LISTA_IDIOMAS = [
+    { codigo: "es", nombre: "Español", sigla: "ES" },
+    { codigo: "en", nombre: "English", sigla: "EN" },
+    { codigo: "pt", nombre: "Português", sigla: "PT" }
+];
+
+function pintarIdiomas() {
+    document.getElementById("idiomaActualTexto").textContent = LISTA_IDIOMAS.find(i => i.codigo === idioma)?.nombre || "";
+    document.getElementById("listaIdiomas").replaceChildren(...LISTA_IDIOMAS.map(({ codigo, nombre, sigla }) => {
+        const opcion = crear("button", "moneda-opcion" + (codigo === idioma ? " activa" : ""));
+        opcion.type = "button";
+        opcion.setAttribute("role", "option");
+        opcion.setAttribute("aria-selected", String(codigo === idioma));
+        opcion.append(crear("span", "moneda-opcion-nombre", nombre), crear("span", "moneda-opcion-tasa", sigla));
+        opcion.addEventListener("click", () => {
+            idioma = codigo;
+            localStorage.setItem("midas.idioma", idioma);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById("modalIdioma")).hide();
+            repintar();
+        });
+        return opcion;
+    }));
+}
+pintarIdiomas();
 
 async function cargarTiposCambio() {
     try {
@@ -225,7 +244,8 @@ document.getElementById("btnSalir").addEventListener("click", () => {
 const vistas = {
     ejecutivo: ["navGlobal", "subGlobal"],
     resultados: ["navIniciativa", "subIniciativa"],
-    ejecuciones: ["navEjecucion", "subEjecucion"]
+    ejecuciones: ["navEjecucion", "subEjecucion"],
+    anual: ["navAnual", "subAnual"]
 };
 
 function mostrarVista(subir = true) {
@@ -244,6 +264,7 @@ function mostrarVista(subir = true) {
     actualizarCarruseles();
     if (vista === "resultados") requestAnimationFrame(ajustarAltoIniciativas);
     if (vista === "ejecutivo") requestAnimationFrame(ajustarAltoComparaciones);
+    if (vista === "anual") cargarAnual();
     // El detalle de ejecuciones se pide solo al abrir su vista
     if (vista === "ejecuciones") {
         if (ejecuciones.datos && !subir) pintarEjecuciones();
@@ -398,14 +419,15 @@ function claveDeProyecto(metrica) {
     return "id:" + String(metrica.proyecto_id || "sin-proyecto");
 }
 
+// Cada texto se evalúa por separado: el grupo y el nombre mandan sobre la descripción
+// (si no, "Horas estimadas x 25 US$ la hora" convertía un ahorro en horas)
 function categoriaDeMetrica(metrica) {
-    const texto = [
-        metrica.nombre,
-        metrica.descripcion,
-        metrica.grupo_global_nombre,
-        metrica.grupo_global_descripcion
-    ].filter(Boolean).join(" ").toLocaleLowerCase();
-    return categoriasResumen.find(categoria => categoria.patrones.test(texto));
+    const textos = [metrica.grupo_global_nombre, metrica.nombre, metrica.grupo_global_descripcion, metrica.descripcion];
+    for (const texto of textos.filter(Boolean)) {
+        const categoria = categoriasResumen.find(c => c.patrones.test(String(texto).toLocaleLowerCase()));
+        if (categoria) return categoria;
+    }
+    return undefined;
 }
 
 function claveGrupo(metrica) {
@@ -581,9 +603,9 @@ function resumenIniciativa(proyecto) {
     const sinEjecuciones = Boolean(estado.ejecucionesMes && !mes);
     const ultimoMes = datos.codigo ? estado.ejecucionesMes?.ultimo_mes?.[datos.codigo.toUpperCase()] || null : null;
     const rapidos = estado.ejecucionesMes && !sinEjecuciones ? [
-        { icono: "bi-cash-coin", etiqueta: t("ahorroEjecucionesMes"), valor: mes?.ahorro ?? null, categoria: "ahorro" },
-        { icono: "bi-person-check", etiqueta: t("ejecHorasMes"), valor: mes?.horas ?? null, categoria: "horas" },
-        { icono: "bi-stopwatch", etiqueta: t("ejecMinutosMes"), valor: mes?.minutos ?? null, decimales: 0, sufijo: " min" },
+        { icono: "bi-cash-coin", etiqueta: t("ahorroEjecucionesMes"), valor: mes?.ahorro ?? 0, categoria: "ahorro" },
+        { icono: "bi-person-check", etiqueta: t("ejecHorasMes"), valor: mes?.horas ?? 0, categoria: "horas" },
+        { icono: "bi-stopwatch", etiqueta: t("ejecMinutosMes"), valor: mes?.minutos ?? 0, decimales: 0, sufijo: " min" },
         { icono: "bi-play-circle", etiqueta: t("ejecucionesMesCorto"), valor: mes ? mes.total : 0, decimales: 0 },
         { icono: "bi-check-circle", etiqueta: t("ejecExitosas"), valor: mes ? mes.exitosas : 0, decimales: 0 }
     ] : [];
@@ -700,9 +722,10 @@ function bloqueActividadIniciativa(item, iniciativas) {
     detalleIniciativaMes(codigo).then(datosMes => {
         if (!bloque.isConnected) return;
         if (datosMes.por_dia?.length) pintarGrafica(datosMes.por_dia);
+        else if (e.mes === e.mes_actual) pintarGrafica([]); // mes en curso sin ejecuciones: días vacíos, no "cerrado"
         else grafica.replaceChildren(crear("p", "vacio", t("sinDetalleDias")));
         const filasUltimas = (datosMes.ejecuciones || []).slice(0, 12);
-        if (!filasUltimas.length) { lista.replaceChildren(crear("li", "vacio", t("sinDetalleDias"))); return; }
+        if (!filasUltimas.length) { lista.replaceChildren(crear("li", "vacio", t(e.mes === e.mes_actual ? "sinEjecucionesAun" : "sinDetalleDias"))); return; }
         lista.replaceChildren(...filasUltimas.map(f => {
             const fila = crear("li", "iniciativa-ultima");
             fila.append(crear("span", "iniciativa-ultima-fecha", formatoFechaHora(f.fecha_ejecucion)), chipEstatus(f.estatus),
@@ -807,7 +830,20 @@ function pintarResultadosPorProyecto(metricas, idContenedor) {
         icono.setAttribute("aria-hidden", "true");
         ver.append(icono, crear("span", "", t("verEjecuciones")));
         ver.addEventListener("click", () => { ejecuciones.iniciativaPendiente = item.datos.codigo || ""; ejecuciones.pagina = 1; });
-        cabecera.append(textos, ver);
+        const acciones = crear("div", "iniciativa-acciones");
+        const ficha = item.datos.codigo ? bloqueFichaIniciativa(item.datos.codigo.toUpperCase()) : null;
+        if (ficha) {
+            const botonFicha = crear("button", "iniciativa-ver-ejecuciones", "");
+            botonFicha.type = "button";
+            const iconoFicha = document.createElement("i");
+            iconoFicha.className = "bi bi-card-list";
+            iconoFicha.setAttribute("aria-hidden", "true");
+            botonFicha.append(iconoFicha, crear("span", "", t("verFicha")));
+            botonFicha.addEventListener("click", () => mostrarDetalleEjecucion([ficha], item.datos.nombre));
+            acciones.append(botonFicha);
+        }
+        acciones.append(ver);
+        cabecera.append(textos, acciones);
 
         const cifras = crear("div", "iniciativa-cifras");
         if (item.principal) {
@@ -953,11 +989,207 @@ async function cargarEjecucionesMes() {
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const datos = await respuesta.json();
         estado.ejecucionesMes = { mes: datos.mes, mes_actual: datos.mes_actual, dias_mes: datos.dias_mes, dias_transcurridos: datos.dias_transcurridos,
-            ultima_lectura: datos.ultima_lectura, por_iniciativa: datos.por_iniciativa, ultimo_mes: datos.ultimo_mes_por_iniciativa || {} };
+            ultima_lectura: datos.ultima_lectura, por_iniciativa: datos.por_iniciativa, ultimo_mes: datos.ultimo_mes_por_iniciativa || {},
+            fichas: datos.fichas_iniciativa || {} };
         if (vistaIniciativas.idContenedor) pintarResultadosPorProyecto(vistaIniciativas.metricas, vistaIniciativas.idContenedor);
     } catch (error) {
         console.warn("No se pudieron cargar las ejecuciones del mes:", error);
     }
+}
+
+// ---------- Detalle anual (nivel 4): la suma de los meses cerrados de cada año, por grupo ----------
+const anual = { datos: null, clave: "", anio: "", solicitud: 0 };
+const ICONOS_GRUPO = { ahorro: "bi-cash-coin", horas: "bi-clock-history", ejecuciones: "bi-gear-wide-connected" };
+
+// Los valores ya llegan convertidos con la tasa de cada mes
+function formatoAnual(categoria, valor, moneda) {
+    if (valor === null || valor === undefined) return "—";
+    if (categoria === "ahorro") return (moneda === "USD" ? "US$" : moneda) + " " + formatoNumero(valor, 2);
+    return formatoNumero(valor, categoria === "horas" ? 2 : 0) + (categoria === "horas" ? " h" : "");
+}
+
+async function cargarAnual() {
+    const codigoMoneda = monedaEfectiva();
+    const clave = (anual.anio || "actual") + "|" + codigoMoneda;
+    if (anual.datos && anual.clave === clave) return pintarAnual();
+    const solicitud = ++anual.solicitud;
+    try {
+        const respuesta = await fetch(API_INICIO + "/dashboard/detalle-anual?moneda=" + encodeURIComponent(codigoMoneda) +
+            (anual.anio ? "&anio=" + encodeURIComponent(anual.anio) : ""), { headers: { Authorization: "Bearer " + tokenInicio } });
+        if (respuesta.status === 401) return cerrarSesionVencida();
+        if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
+        const datos = await respuesta.json();
+        if (solicitud !== anual.solicitud) return;
+        anual.datos = datos;
+        anual.clave = clave;
+        pintarAnual();
+    } catch (error) {
+        console.warn("No se pudo cargar el detalle anual:", error);
+        if (solicitud === anual.solicitud) document.getElementById("anualEstado").textContent = t("anualError");
+    }
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+function elementoSvg(etiqueta, atributos = {}, texto = null) {
+    const el = document.createElementNS(SVG_NS, etiqueta);
+    Object.entries(atributos).forEach(([clave, valor]) => el.setAttribute(clave, String(valor)));
+    if (texto !== null) el.textContent = texto;
+    return el;
+}
+
+function mesCorto(clave) {
+    const { anio, mes } = mesDeClave(clave);
+    const texto = new Date(anio, mes - 1, 1).toLocaleDateString(locale(), { month: "short" }).replace(".", "");
+    return texto.charAt(0).toLocaleUpperCase(locale()) + texto.slice(1);
+}
+
+// Lo generado cada mes por los grupos de una categoría (ahorro u horas), solo meses cerrados: null si ese mes no tiene dato
+function serieAnual(d, categoria) {
+    const ids = d.grupos.filter(g => g.categoria === categoria).map(g => g.id);
+    return d.meses.map(m => {
+        const valores = ids.map(id => m.valores[id]).filter(v => v !== undefined && v !== null);
+        return { mes: m.mes, cerrado: m.estado === "cerrado", valor: m.estado === "cerrado" && valores.length ? valores.reduce((a, b) => a + b, 0) : null };
+    });
+}
+
+// Marco común de las dos gráficas: rejilla horizontal con su escala y los meses abajo
+function marcoGrafico(maximo, categoria, etiquetas) {
+    const ancho = 640, alto = 280, izq = 62, der = 14, arriba = 16, abajo = 30;
+    const svg = elementoSvg("svg", { viewBox: "0 0 " + ancho + " " + alto, class: "anual-svg", role: "img", preserveAspectRatio: "xMidYMid meet" });
+    const area = { izq, der: ancho - der, arriba, abajo: alto - abajo };
+    for (let paso = 0; paso <= 4; paso++) {
+        const y = area.abajo - (area.abajo - area.arriba) * paso / 4;
+        svg.append(elementoSvg("line", { x1: izq, x2: area.der, y1: y, y2: y, class: "ag-rejilla" }),
+            elementoSvg("text", { x: izq - 8, y: y + 4, class: "ag-eje", "text-anchor": "end" }, formatoCompacto(categoria, maximo * paso / 4)));
+    }
+    const ancho_col = (area.der - area.izq) / etiquetas.length;
+    etiquetas.forEach((texto, i) => svg.append(elementoSvg("text", { x: area.izq + ancho_col * (i + .5), y: alto - 10, class: "ag-eje", "text-anchor": "middle" }, texto)));
+    return { svg, area, ancho_col, y: valor => area.abajo - (area.abajo - area.arriba) * (maximo ? valor / maximo : 0) };
+}
+
+function sinGrafico(contenedor) {
+    contenedor.replaceChildren(crear("p", "vacio", t("anualSinGrafico")));
+}
+
+// Gráfico de crecimiento: el ahorro acumulado del año, mes cerrado a mes cerrado
+function graficoCrecimiento(d, contenedor) {
+    const serie = serieAnual(d, "ahorro");
+    if (!serie.some(p => p.valor !== null)) return sinGrafico(contenedor);
+    let suma = 0;
+    const puntos = serie.map(p => p.valor === null ? null : (suma += p.valor));
+    const maximo = Math.max(...puntos.filter(v => v !== null), 1);
+    const g = marcoGrafico(maximo, "ahorro", d.meses.map(m => mesCorto(m.mes)));
+    g.svg.setAttribute("aria-label", t("anualCrecimientoTitulo"));
+    const xs = i => g.area.izq + g.ancho_col * (i + .5);
+    const trazados = puntos.map((v, i) => v === null ? null : [xs(i), g.y(v)]).filter(Boolean);
+    const linea = trazados.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" ");
+    const [ultimoX, ultimoY] = trazados[trazados.length - 1];
+    g.svg.append(
+        elementoSvg("path", { d: linea + " L" + ultimoX.toFixed(1) + " " + g.area.abajo + " L" + trazados[0][0].toFixed(1) + " " + g.area.abajo + " Z", class: "ag-area" }),
+        elementoSvg("path", { d: linea, class: "ag-linea" }));
+    puntos.forEach((v, i) => {
+        if (v === null) return;
+        const punto = elementoSvg("circle", { cx: xs(i), cy: g.y(v), r: 4, class: "ag-punto" });
+        punto.append(elementoSvg("title", {}, nombreMes(serie[i].mes) + ": " + formatoCompacto("ahorro", serie[i].valor) + " · " + t("anualAcumulado") + " " + formatoCompacto("ahorro", v)));
+        g.svg.append(punto);
+    });
+    g.svg.append(elementoSvg("text", { x: Math.min(ultimoX, g.area.der - 4), y: Math.max(ultimoY - 14, 12), class: "ag-valor", "text-anchor": "end" }, formatoCompacto("ahorro", suma)));
+    contenedor.replaceChildren(g.svg);
+}
+
+// Gráfico de cascada: cada mes cerrado suma sus horas hombre sobre lo que ya llevaba el año; al final, el total.
+function graficoCascada(d, contenedor) {
+    const serie = serieAnual(d, "horas");
+    if (!serie.some(p => p.valor !== null)) return sinGrafico(contenedor);
+    const total = serie.reduce((a, p) => a + (p.valor || 0), 0);
+    const g = marcoGrafico(Math.max(total, 1), "horas", [...d.meses.map(m => mesCorto(m.mes)), t("anualTotal")]);
+    g.svg.setAttribute("aria-label", t("anualCascadaTitulo"));
+    const ancho = g.ancho_col * .56;
+    const xc = i => g.area.izq + g.ancho_col * (i + .5);
+    let base = 0, previo = null;
+    serie.forEach((p, i) => {
+        if (p.valor === null) return;
+        const arriba = g.y(base + p.valor), abajo = g.y(base);
+        if (previo !== null) g.svg.append(elementoSvg("line", { x1: xc(previo.i) + ancho / 2, x2: xc(i) - ancho / 2, y1: g.y(base), y2: g.y(base), class: "ag-conector" }));
+        const barra = elementoSvg("rect", { x: xc(i) - ancho / 2, y: arriba, width: ancho, height: Math.max(abajo - arriba, 1.5), rx: 2, class: "ag-barra" });
+        barra.append(elementoSvg("title", {}, nombreMes(p.mes) + ": +" + formatoCompacto("horas", p.valor)));
+        g.svg.append(barra);
+        base += p.valor;
+        previo = { i };
+    });
+    const k = serie.length;
+    if (previo !== null) g.svg.append(elementoSvg("line", { x1: xc(previo.i) + ancho / 2, x2: xc(k) - ancho / 2, y1: g.y(total), y2: g.y(total), class: "ag-conector" }));
+    const barraTotal = elementoSvg("rect", { x: xc(k) - ancho / 2, y: g.y(total), width: ancho, height: g.area.abajo - g.y(total), rx: 2, class: "ag-barra ag-barra-total" });
+    barraTotal.append(elementoSvg("title", {}, t("anualTotal") + ": " + formatoCompacto("horas", total)));
+    g.svg.append(barraTotal, elementoSvg("text", { x: xc(k), y: Math.max(g.y(total) - 6, 12), class: "ag-valor", "text-anchor": "middle" }, formatoCompacto("horas", total)));
+    contenedor.replaceChildren(g.svg);
+}
+
+function pintarAnual() {
+    if (!anual.datos) return;
+    // Las ejecuciones no se muestran en el detalle anual
+    const d = { ...anual.datos, grupos: anual.datos.grupos.filter(g => g.categoria !== "ejecuciones") };
+    const anios = document.getElementById("anualAnios");
+    anios.replaceChildren(...d.anios_disponibles.map(a => {
+        const chip = crear("button", "iniciativas-chip", String(a));
+        chip.type = "button";
+        chip.setAttribute("aria-pressed", String(a === d.anio));
+        chip.addEventListener("click", () => { anual.anio = String(a); cargarAnual(); });
+        return chip;
+    }));
+    const cerrados = d.meses.filter(m => m.estado === "cerrado").length;
+    document.getElementById("anualEstado").textContent = t("anualEstado", { anio: d.anio, n: cerrados });
+
+    graficoCrecimiento(d, document.getElementById("anualCrecimiento"));
+    graficoCascada(d, document.getElementById("anualCascada"));
+
+    const contenedor = document.getElementById("anualGrupos");
+    const totales = document.getElementById("anualTotales");
+    if (!d.grupos.length) {
+        contenedor.replaceChildren(crear("p", "vacio panel", t("anualVacio")));
+        totales.replaceChildren();
+        return;
+    }
+    // Lista de totales: el nombre de cada grupo y lo que suma en el año
+    totales.replaceChildren(...d.grupos.map(g => {
+        const fila = crear("li", "anual-total-fila");
+        const icono = document.createElement("i");
+        icono.className = "bi " + (ICONOS_GRUPO[g.categoria] || "bi-collection");
+        icono.setAttribute("aria-hidden", "true");
+        const nombre = crear("span", "anual-total-nombre", g.nombre);
+        nombre.title = g.nombre;
+        const valor = crear("strong", "", g.meses_cerrados === 0 ? "—" : formatoAnual(g.categoria, g.total, d.moneda));
+        if (g.meses_cerrados === 0) valor.title = t("anualSinMeses");
+        fila.append(icono, nombre, valor);
+        if (g.meses_cerrados === 0) fila.append(crear("small", "", t("anualSinMeses")));
+        return fila;
+    }));
+    contenedor.replaceChildren(...d.grupos.map(g => {
+        const tarjeta = crear("article", "panel anual-grupo");
+        const icono = document.createElement("i");
+        icono.className = "bi " + (ICONOS_GRUPO[g.categoria] || "bi-collection");
+        icono.setAttribute("aria-hidden", "true");
+        const textos = crear("div");
+        // Sin ningún mes con dato, un 0 sería engañoso: se dice por qué no hay total
+        if (g.meses_cerrados === 0) {
+            textos.append(crear("span", "anual-grupo-nombre", g.nombre), crear("strong", "", "—"), crear("small", "", t("anualSinMeses")));
+        } else {
+            const meses = d.meses.filter(m => m.estado === "cerrado" && m.valores[g.id] !== undefined && m.valores[g.id] !== null);
+            const mejor = meses.reduce((a, b) => b.valores[g.id] > a.valores[g.id] ? b : a);
+            textos.append(crear("span", "anual-grupo-nombre", g.nombre), crear("strong", "", formatoAnual(g.categoria, g.total, d.moneda)));
+            const detalle = crear("dl", "anual-grupo-datos");
+            [[t("anualPromedio"), formatoAnual(g.categoria, g.total / g.meses_cerrados, d.moneda)],
+             [t("anualMejorMes"), nombreMes(mejor.mes, false) + " · " + formatoAnual(g.categoria, mejor.valores[g.id], d.moneda)],
+             [t("anualMesesCerradosEtiqueta"), String(g.meses_cerrados)]].forEach(([clave, valor]) => {
+                const fila = crear("div");
+                fila.append(crear("dt", "", clave), crear("dd", "", valor));
+                detalle.append(fila);
+            });
+            textos.append(detalle);
+        }
+        tarjeta.append(icono, textos);
+        return tarjeta;
+    }));
 }
 
 async function cargarEjecuciones() {
@@ -1021,34 +1253,149 @@ function chipEstatus(estatus) {
     return crear("span", "ejec-estatus ejec-" + String(estatus || "").toLowerCase(), t("est_" + estatus) || estatus || "—");
 }
 
-function abrirDetalleEjecucion(fila) {
-    const cuerpo = document.getElementById("cuerpoDetalleEjecucion");
+// Tiempo legible: minutos hasta una hora y horas desde ahí (como en la planilla: "20 M", "2 H")
+function formatoTiempoPlanilla(minutos) {
+    if (minutos === null || minutos === undefined || !Number.isFinite(Number(minutos))) return "—";
+    const m = Number(minutos);
+    if (m < 1 && m > 0) return formatoNumero(m * 60, 0) + " s";
+    if (m < 60) return formatoNumero(m, m % 1 ? 1 : 0) + " min";
+    const h = m / 60;
+    return formatoNumero(h, h % 1 ? 1 : 0) + " h";
+}
+
+// Cálculo de una ejecución con el formato de la planilla: 1 caso a mano | esta ejecución | resultado
+function tablaCalculoEjecucion(fila) {
+    const p = fila.planilla || {};
+    const tabla = crear("table", "ejec-calculo");
+    const cabeza = crear("thead");
+    const filaCabeza = crear("tr");
+    ["", t("plManual"), t("plEjecucion"), t("plResultado")].forEach(texto => filaCabeza.append(crear("th", "", texto)));
+    cabeza.append(filaCabeza);
+    const cuerpo = crear("tbody");
+    const agregar = (titulo, manual, ejecucion, resultado, clase = "") => {
+        const tr = crear("tr", clase);
+        const th = crear("th", "", titulo);
+        th.scope = "row";
+        tr.append(th, crear("td", "num", manual), crear("td", "num", ejecucion), crear("td", "num ejec-calculo-resultado", resultado));
+        cuerpo.append(tr);
+    };
+    agregar(t("plCantidad"), "1", p.casos === null || p.casos === undefined ? "—" : formatoNumero(p.casos, p.casos % 1 ? 2 : 0), "");
+    agregar(t("plTiempo"), formatoTiempoPlanilla(p.minutos_caso_a_mano), formatoTiempoPlanilla(p.minutos_ejecucion), formatoTiempoPlanilla(p.minutos_ahorrados));
+    agregar(t("plCosto"), formatoAhorroEjecucion(p.costo_caso_a_mano), formatoAhorroEjecucion(p.minutos_ejecucion === undefined ? null : 0),
+        formatoAhorroEjecucion(p.ahorro), "ejec-calculo-total");
+    tabla.append(cabeza, cuerpo);
+    const bloque = crear("section", "ejec-calculo-bloque");
+    bloque.append(crear("h6", "", t("plTitulo")), tabla);
+    if (fila.estatus !== "EXITOSA") bloque.append(crear("p", "nota mb-0", t("plNoExitosa")));
+    bloque.append(crear("p", "nota mb-0", p.ahorro === null || p.ahorro === undefined
+        ? t("plSinDatos") : t("plNota", { costo: formatoAhorroEjecucion(p.costo_hora) })));
+    return bloque;
+}
+
+// Las métricas activas de la iniciativa con su resultado, aparte del cálculo de tiempos y costos de la ejecución
+function bloqueMetricasIniciativa(codigo) {
+    const metricas = (ejecuciones.datos?.metricas_por_iniciativa || []).filter(m => m.codigo === codigo);
+    const bloque = crear("section", "ejec-calculo-bloque");
+    bloque.append(crear("h6", "", t("ejecMetricasTitulo")));
+    if (!metricas.length) {
+        bloque.append(crear("p", "nota mb-0", t("ejecMetricasVacio")));
+        return bloque;
+    }
+    const tabla = crear("table", "ejec-calculo ejec-metricas-tabla");
+    const cabeza = crear("thead");
+    const filaCabeza = crear("tr");
+    [t("colMetrica"), t("colNivel"), t("colGrupo"), t("colResultado")].forEach((texto, i) => filaCabeza.append(crear("th", i === 3 ? "num" : "", texto)));
+    cabeza.append(filaCabeza);
+    const cuerpo = crear("tbody");
+    metricas.forEach(m => {
+        const tr = crear("tr");
+        const nombre = crear("th", "", m.metrica);
+        nombre.scope = "row";
+        if (m.descripcion) nombre.append(crear("small", "ejec-metrica-desc", m.descripcion));
+        const valor = m.valor === null ? "—" : m.categoria === "ahorro" ? formatoAhorroEjecucion(m.valor) : formatoNumero(m.valor, m.valor % 1 ? 2 : 0);
+        const resultado = crear("td", "num ejec-calculo-resultado", valor);
+        resultado.title = m.error || "";
+        tr.append(nombre, crear("td", "", t(m.capa === 3 ? "ejecMetricaGlobal" : "ejecMetricaIniciativa")), crear("td", "", m.grupo || "—"), resultado);
+        cuerpo.append(tr);
+    });
+    tabla.append(cabeza, cuerpo);
+    bloque.append(tabla, crear("p", "nota mb-0", t("ejecMetricasNota")));
+    return bloque;
+}
+
+// ---- Bloques del detalle: cada uno es un título y una lista de datos ----
+function bloqueDatos(titulo, pares, nota) {
+    const bloque = crear("section", "ejec-calculo-bloque");
+    bloque.append(crear("h6", "", titulo));
     const lista = crear("dl", "ejec-detalle");
-    const agregar = (clave, valor) => {
+    pares.forEach(([clave, valor]) => {
         lista.append(crear("dt", "", clave));
         const dd = crear("dd", "");
-        if (valor !== null && typeof valor === "object") {
-            dd.append(crear("pre", "", JSON.stringify(valor, null, 2)));
-        } else {
-            dd.textContent = valor === null || valor === undefined || valor === "" ? "—" : String(valor);
-        }
+        if (valor !== null && typeof valor === "object") dd.append(crear("pre", "", JSON.stringify(valor, null, 2)));
+        else dd.textContent = valor === null || valor === undefined || valor === "" ? "—" : String(valor);
         lista.append(dd);
-    };
-    agregar(t("colIniciativa"), fila.codigo + " · " + nombreIniciativaCorto(fila));
-    agregar(t("colFecha"), formatoFechaHora(fila.fecha_ejecucion));
-    agregar(t("colEstatus"), t("est_" + fila.estatus));
-    agregar(t("colCantidad"), fila.cantidad === null ? null : formatoNumero(fila.cantidad, 2));
-    agregar(t("colAhorroEjecucion"), formatoAhorroEjecucion(fila.ahorro));
-    agregar(t("colAhorroCaso"), formatoAhorroEjecucion(fila.ahorro_por_caso));
-    agregar(t("colHorasEjecucion"), formatoHorasEjecucion(fila.horas));
-    agregar(t("colMinutosEjecucion"), formatoMinutosEjecucion(fila.minutos));
-    if (fila.detalle && typeof fila.detalle === "object" && !Array.isArray(fila.detalle)) {
-        Object.entries(fila.detalle).forEach(([clave, valor]) => agregar(clave, valor));
-    } else if (fila.detalle !== null && fila.detalle !== undefined) {
-        agregar(t("colDetalle"), fila.detalle);
-    }
-    cuerpo.replaceChildren(lista);
+    });
+    bloque.append(lista);
+    if (nota) bloque.append(crear("p", "nota mb-0", nota));
+    return bloque;
+}
+
+const numeroODash = (v, dec = 0) => v === null || v === undefined || !Number.isFinite(Number(v)) ? null : formatoNumero(Number(v), Number(v) % 1 ? Math.max(dec, 2) : dec);
+
+// Lo que PRISMA informa de la iniciativa (su ficha) y los parámetros con los que se calcula
+function bloqueFichaIniciativa(codigo) {
+    const f = estado.ejecucionesMes?.fichas?.[codigo];
+    if (!f) return null;
+    const min = v => v === null || v === undefined ? null : formatoTiempoPlanilla(v);
+    return bloqueDatos(t("ejecSecFicha"), [
+        [t("fiPais"), f.pais], [t("fiEstado"), f.estado], [t("fiTipo"), f.tipo && f.tipo.replace(/_/g, " ")], [t("fiTorre"), f.torre],
+        [t("fiTecnologias"), f.tecnologias.length ? f.tecnologias.join(", ") : null], [t("fiImplementada"), f.implementada],
+        [t("fiMetodologia"), f.metodologia], [t("fiUnidad"), f.unidad_volumen],
+        [t("fiTiempoMin"), min(f.tiempo_manual_min)], [t("fiTiempoMax"), min(f.tiempo_manual_max)], [t("fiTiempoProm"), min(f.tiempo_manual_promedio)],
+        [t("fiVolumen"), numeroODash(f.volumen_mensual)], [t("fiPorcAut"), f.porcentaje_automatizacion === null ? null : numeroODash(f.porcentaje_automatizacion, 0) + " %"],
+        [t("fiHH"), f.hh_estimadas === null ? null : numeroODash(f.hh_estimadas, 1) + " h/mes" + (f.hh_origen ? " · " + f.hh_origen.replace(/_/g, " ") : "")],
+        [t("fiCobertura"), f.universo === null ? null : numeroODash(f.automatizados) + " / " + numeroODash(f.universo) + (f.cobertura_pct === null ? "" : " (" + numeroODash(f.cobertura_pct, 1) + " %)")],
+        [t("fiMulta"), f.tiene_multa === null ? null : t(f.tiene_multa ? "valSi" : "valNo")]
+    ].filter(([, v]) => v !== null && v !== undefined && v !== ""));
+}
+
+function mostrarDetalleEjecucion(bloques, titulo = t("ejecDetalleTitulo")) {
+    document.getElementById("tituloDetalleEjecucion").textContent = titulo;
+    document.getElementById("cuerpoDetalleEjecucion").replaceChildren(...bloques.filter(Boolean));
     bootstrap.Modal.getOrCreateInstance(document.getElementById("modalDetalleEjecucion")).show();
+}
+
+// Detalle de una fila «Métrica»: la iniciativa y sus métricas con su resultado
+function abrirDetalleMetrica(metrica) {
+    mostrarDetalleEjecucion([
+        bloqueDatos(t("colIniciativa"), [[t("colIniciativa"), metrica.codigo + " · " + nombreIniciativaCorto({ codigo: metrica.codigo, nombre: metrica.nombre_iniciativa })]]),
+        bloqueMetricasIniciativa(metrica.codigo)]);
+}
+
+// Detalle de una ejecución: sus datos, el cálculo de tiempos y costos, las métricas con su resultado y lo que envió PRISMA.
+// El resultado del mes y la ficha de la iniciativa viven en el Detalle por iniciativa
+// (la ficha se abre con el botón de su cabecera).
+function abrirDetalleEjecucion(fila) {
+    const detalle = fila.detalle;
+    const deLaEjecucion = [
+        [t("colIniciativa"), fila.codigo + " · " + nombreIniciativaCorto(fila)],
+        [t("colFecha"), formatoFechaHora(fila.fecha_ejecucion)],
+        [t("ejecFechaRecepcion"), fila.fecha_recepcion ? formatoFechaHora(fila.fecha_recepcion) : null],
+        [t("colEstatus"), t("est_" + fila.estatus)],
+        [t("colCantidad"), fila.cantidad === null || fila.cantidad === undefined ? null : formatoNumero(fila.cantidad, 0)],
+        [t("fiDuracion"), fila.tiempo_ejecucion === null || fila.tiempo_ejecucion === undefined ? null : formatoTiempoPlanilla(fila.tiempo_ejecucion / 60)]
+    ];
+    let deprisma = null;
+    if (detalle && typeof detalle === "object" && !Array.isArray(detalle)) {
+        if (Object.keys(detalle).length) deprisma = bloqueDatos(t("ejecSecPrisma"), Object.entries(detalle));
+    } else if (detalle !== null && detalle !== undefined) {
+        deprisma = bloqueDatos(t("ejecSecPrisma"), [[t("colDetalle"), detalle]]);
+    }
+    mostrarDetalleEjecucion([
+        bloqueDatos(t("ejecSecEjecucion"), deLaEjecucion),
+        tablaCalculoEjecucion(fila),
+        bloqueMetricasIniciativa(fila.codigo),
+        deprisma]);
 }
 
 function pintarEjecuciones() {
@@ -1068,9 +1415,8 @@ function pintarEjecuciones() {
     const otras = tot.parciales + tot.canceladas + tot.timeout;
     // Primera fila: los valores que generaron; segunda fila: cuántas ejecuciones y casos
     const indicadores = [
+        // El tiempo (horas hombre y minutos) no va aquí: está en el detalle de cada ejecución
         ["bi-cash-coin", t("ejecAhorroMes"), formatoAhorroEjecucion(tot.ahorro), "ahorro"],
-        ["bi-person-check", t("ejecHorasMes"), formatoHorasEjecucion(tot.horas), "valor"],
-        ["bi-stopwatch", t("ejecMinutosMes"), formatoMinutosEjecucion(tot.minutos), "valor"],
         ["bi-tag", t("ejecAhorroCaso"), formatoAhorroEjecucion(ahorroPorCaso(tot.ahorro, tot.cantidad_exitosas)), "valor"],
         ["bi-play-circle", t("ejecTotal"), formatoNumero(tot.total, 0), ""],
         ["bi-check-circle", t("ejecExitosas"), formatoNumero(tot.exitosas, 0), "ok"],
@@ -1094,15 +1440,38 @@ function pintarEjecuciones() {
     // Tabla de ejecuciones
     const cuerpo = document.getElementById("ejecFilas");
     document.getElementById("ejecCuenta").textContent = t("ejecFilas", { n: formatoNumero(datos.total_filas, 0) });
+    // Las métricas activas de cada iniciativa siempre se reflejan aquí (no son ejecuciones: llevan la etiqueta «Métrica»)
+    const filasMetrica = (datos.pagina || 1) > 1 ? [] : (datos.metricas_por_iniciativa || []).map(m => {
+        const fila = crear("tr", "ejec-fila-metrica");
+        const ini = crear("th", "");
+        ini.scope = "row";
+        ini.title = m.codigo + (m.nombre_iniciativa ? " · " + m.nombre_iniciativa : "");
+        ini.append(crear("span", "ejec-codigo", m.codigo), crear("span", "ejec-nombre", m.nombre_iniciativa || ""));
+        const etiqueta = crear("td");
+        etiqueta.append(crear("span", "ejec-estatus ejec-metrica", t("ejecMetrica")));
+        const valor = m.valor === null ? "—" : m.categoria === "ahorro" ? formatoAhorroEjecucion(m.valor) : formatoNumero(m.valor, m.valor % 1 ? 2 : 0);
+        const nombre = crear("td", "", m.metrica + " · " + t(m.capa === 3 ? "ejecMetricaGlobal" : "ejecMetricaIniciativa"));
+        nombre.title = m.error || "";
+        fila.append(ini, nombre, etiqueta,
+            crear("td", "num ejec-ahorro", valor), (() => {
+                const celda = crear("td");
+                const boton = crear("button", "btn btn-sm ejec-ver", t("ejecVer"));
+                boton.type = "button";
+                boton.addEventListener("click", () => abrirDetalleMetrica(m));
+                celda.append(boton);
+                return celda;
+            })());
+        return fila;
+    });
     if (!datos.ejecuciones.length) {
         const fila = crear("tr");
         const celda = crear("td", "ejec-vacio", datos.cerrado ? t("ejecMesCerrado", { fecha: formatoFechaHora(datos.cerrado_en) })
             : filtrado ? t("ejecVacioFiltro") : t("ejecVacio"));
-        celda.colSpan = 9;
+        celda.colSpan = 5;
         fila.append(celda);
-        cuerpo.replaceChildren(fila);
+        cuerpo.replaceChildren(...filasMetrica, fila);
     } else {
-        cuerpo.replaceChildren(...datos.ejecuciones.map(e => {
+        cuerpo.replaceChildren(...filasMetrica, ...datos.ejecuciones.map(e => {
             const fila = crear("tr");
             const ini = crear("th", "");
             ini.scope = "row";
@@ -1112,16 +1481,16 @@ function pintarEjecuciones() {
             estatus.append(chipEstatus(e.estatus));
             const detalle = crear("td");
             const tieneDetalle = e.detalle !== null && e.detalle !== undefined && !(typeof e.detalle === "object" && !Object.keys(e.detalle).length);
-            const boton = crear("button", "btn btn-sm ejec-ver", tieneDetalle ? t("ejecVer") : t("ejecSinDetalle"));
+            // Siempre hay algo que ver: el cálculo de la ejecución (y el detalle de PRISMA si lo trae)
+            const boton = crear("button", "btn btn-sm ejec-ver", t("ejecVer"));
+            boton.title = tieneDetalle ? "" : t("ejecSinDetalle");
             boton.type = "button";
             boton.addEventListener("click", () => abrirDetalleEjecucion(e));
             detalle.append(boton);
+            // En la tabla solo lo esencial; casos, tiempos, costos y métricas están dentro del detalle
+            const p = e.planilla || {};
             fila.append(ini, crear("td", "", formatoFechaHora(e.fecha_ejecucion)), estatus,
-                crear("td", "num", e.cantidad === null ? "—" : formatoNumero(e.cantidad, 2)),
-                crear("td", "num ejec-ahorro", formatoAhorroEjecucion(e.ahorro)),
-                crear("td", "num", formatoAhorroEjecucion(e.ahorro_por_caso)),
-                crear("td", "num", formatoHorasEjecucion(e.horas)),
-                crear("td", "num", formatoMinutosEjecucion(e.minutos)), detalle);
+                crear("td", "num ejec-ahorro", formatoAhorroEjecucion(p.ahorro)), detalle);
             return fila;
         }));
     }
@@ -1146,13 +1515,14 @@ function pintarEjecuciones() {
         ini.scope = "row";
         ini.title = r.codigo + (r.nombre ? " · " + r.nombre : "");
         ini.append(crear("span", "ejec-codigo", r.codigo), crear("span", "ejec-nombre", nombreIniciativaCorto(r)));
+        if (r.sin_ejecuciones) ini.append(crear("span", "ejec-nombre", t("ejecSinEjecuciones")));
         fila.append(ini,
             crear("td", "num", formatoNumero(r.total, 0)),
             crear("td", "num ejec-ok", formatoNumero(r.exitosas, 0)),
             crear("td", "num ejec-mal", formatoNumero(r.fallidas, 0)),
             crear("td", "num", formatoNumero(r.parciales + r.canceladas + r.timeout, 0)),
             crear("td", "num", r.cantidad === null ? "—" : formatoNumero(r.cantidad, 0)),
-            crear("td", "num", formatoAhorroEjecucion(r.ahorro_por_ejecucion)),
+            crear("td", "num", formatoAhorroEjecucion(r.ahorro === null ? null : r.exitosas ? r.ahorro / r.exitosas : 0)),
             crear("td", "num", formatoAhorroEjecucion(ahorroPorCaso(r.ahorro, r.cantidad_exitosas))),
             crear("td", "num", formatoHorasEjecucion(r.horas)),
             crear("td", "num", formatoMinutosEjecucion(r.minutos)),
@@ -1184,7 +1554,7 @@ function ajustarAlto(vista, selector, clase) {
     panel.style.height = Math.max(300, Math.floor(window.innerHeight - arriba - 12)) + "px";
     panel.classList.add(clase);
 }
-// Detalle global: la comparación anual y la mensual ocupan justo el alto que queda visible debajo del ahorro total,
+// Detalle global: la comparación mensual ocupa justo el alto que queda visible debajo del ahorro total,
 // para verlas completas al abrir la página. Si queda muy poco alto, usan el alto de la pantalla (se ven al bajar).
 function ajustarAltoComparaciones() {
     const comparaciones = document.querySelector(".comparaciones");
@@ -1437,7 +1807,6 @@ async function cargarMes(clave) {
 function pintarMes() {
     const clave = estado.mesSeleccionado;
     if (!clave) return;
-    document.getElementById("tituloMes").textContent = nombreMes(clave, false).toLocaleUpperCase(locale());
     const datos = estado.meses.get(clave);
     if (!datos) {
         cargarMes(clave);
@@ -1484,125 +1853,6 @@ function pintarMes() {
     });
 }
 
-// ---------- Comparación anual (va primero en el Detalle global) ----------
-// Lo generado en el año = acumulado al cierre del último mes − acumulado al cierre del año anterior.
-// El año en curso se compara con el mismo período del año anterior (de enero al mismo mes).
-function aniosDisponibles() {
-    const actual = new Date().getFullYear();
-    return [...new Set([...mesesDisponibles().map(clave => mesDeClave(clave).anio), actual])].filter(a => a <= actual).sort();
-}
-
-function ultimoMesDelAnio(anio) {
-    const hoy = new Date();
-    return anio === hoy.getFullYear() ? hoy.getMonth() + 1 : 12;
-}
-
-function pintarSelectorAnio() {
-    const anios = aniosDisponibles();
-    if (!anios.includes(estado.anioSeleccionado)) estado.anioSeleccionado = anios[anios.length - 1];
-    const select = document.getElementById("selectorAnio");
-    select.replaceChildren(...[...anios].reverse().map(anio => {
-        const opcion = crear("option", "", String(anio));
-        opcion.value = String(anio);
-        opcion.selected = anio === estado.anioSeleccionado;
-        return opcion;
-    }));
-}
-
-document.getElementById("selectorAnio").addEventListener("change", evento => {
-    estado.anioSeleccionado = Number(evento.target.value);
-    pintarAnio();
-});
-
-// Acumulado al cierre del año anterior (base) y al cierre del mes "hasta"
-async function acumuladosHasta(clave, meses) {
-    const respuesta = await fetch(API_INICIO + "/dashboard/evolucion-mensual?hasta=" + clave + "&meses=" + meses + "&capa=3", {
-        headers: { Authorization: "Bearer " + tokenInicio },
-        signal: AbortSignal.timeout(90000)
-    });
-    if (!respuesta.ok) throw new Error("error " + respuesta.status);
-    const datos = await respuesta.json();
-    const resultados = datos.resultados || [];
-    return {
-        base: datos.base ? totalesPorCategoria(datos.grupos, datos.base) : null,
-        fin: resultados.length ? totalesPorCategoria(datos.grupos, resultados[resultados.length - 1]) : {}
-    };
-}
-
-// Horas de la serie mensual de PRISMA, por si no hay un grupo de horas
-function horasDeSerie(anio, hastaMes) {
-    const serie = estado.horas?.disponible && Array.isArray(estado.horas.meses) ? estado.horas.meses : [];
-    const meses = serie.filter(m => m.anio === anio && m.mes <= hastaMes);
-    return meses.length ? meses.reduce((total, m) => total + (Number(m.horas) || 0), 0) : null;
-}
-
-async function cargarAnio(anio) {
-    if (estado.anios.has(anio)) return;
-    estado.anios.set(anio, { cargando: true });
-    const hastaMes = ultimoMesDelAnio(anio);
-    const mm = String(hastaMes).padStart(2, "0");
-    try {
-        const [este, anterior] = await Promise.all([acumuladosHasta(anio + "-" + mm, hastaMes), acumuladosHasta((anio - 1) + "-" + mm, hastaMes)]);
-        estado.anios.set(anio, {
-            hastaMes,
-            acumulado: este.fin,
-            actual: generadoEnMes(este.fin, este.base),
-            anterior: generadoEnMes(anterior.fin, anterior.base)
-        });
-    } catch (error) {
-        console.error("No se pudo cargar el año " + anio + ":", error);
-        estado.anios.set(anio, { error: true, hastaMes });
-    }
-    if (estado.anioSeleccionado === anio) pintarAnio();
-}
-
-function pintarAnio() {
-    const anio = estado.anioSeleccionado;
-    if (!anio) return;
-    const enCurso = anio === new Date().getFullYear();
-    document.getElementById("tituloAnio").textContent = t("tituloAnio", { anio });
-    const datos = estado.anios.get(anio);
-    if (!datos) {
-        cargarAnio(anio);
-        return pintarAnio();
-    }
-    const hastaMes = datos.hastaMes || ultimoMesDelAnio(anio);
-    // Nombre del mes tal como va dentro de una frase ("enero" en español, "January" en inglés)
-    const mesEnFrase = mes => new Date(anio, mes - 1, 1).toLocaleDateString(locale(), { month: "long" });
-    const periodo = enCurso ? t("periodoAnio", { desde: mesEnFrase(1), hasta: mesEnFrase(hastaMes) }) : "";
-    document.getElementById("estadoAnio").textContent = datos.cargando ? t("cargandoAnio") : datos.error ? t("errorAnio")
-        : enCurso ? t("anioPieCurso", { periodo, anterior: anio - 1 }) : t("anioPie", { anterior: anio - 1 });
-
-    document.querySelectorAll("#bloqueAnio .mes-tarjeta").forEach(tarjeta => {
-        const categoria = tarjeta.dataset.categoria;
-        let valor = datos.actual?.[categoria] ?? null;
-        let previo = datos.anterior?.[categoria] ?? null;
-        if (categoria === "horas" && valor === null) {
-            valor = horasDeSerie(anio, hastaMes);
-            previo = horasDeSerie(anio - 1, hastaMes);
-        }
-        tarjeta.querySelector(".mes-valor").textContent = datos.cargando ? "…" : formatoCategoria(categoria, valor);
-        tarjeta.querySelector(".mes-acumulado").textContent = datos.cargando || datos.error || !previo
-            ? "" : t("anioAnteriorValor", { anio: anio - 1, valor: formatoCategoria(categoria, previo) });
-        const nota = tarjeta.querySelector(".mes-nota");
-        nota.removeAttribute("data-direccion");
-        if (datos.cargando || datos.error) {
-            nota.textContent = "";
-        } else if (valor === null) {
-            nota.textContent = t("sinDatoAnio");
-        } else if (!previo) {
-            nota.textContent = t("sinAnioAnterior", { anio: anio - 1 });
-        } else {
-            const cambio = (valor - previo) / Math.abs(previo) * 100;
-            nota.dataset.direccion = cambio > 0.05 ? "sube" : cambio < -0.05 ? "baja" : "igual";
-            nota.textContent = t(enCurso ? "vsAnioAnteriorPeriodo" : "vsAnioAnterior", {
-                cambio: (cambio > 0 ? "+" : "") + cambio.toLocaleString(locale(), { maximumFractionDigits: 1 }) + " %",
-                anio: anio - 1
-            });
-        }
-    });
-}
-
 // ---------- Pintado general ----------
 function actualizarIndicadores(metricas, proyectosPrisma, horas) {
     estado.metricas = metricas;
@@ -1613,9 +1863,9 @@ function actualizarIndicadores(metricas, proyectosPrisma, horas) {
     const totales = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
     const encontrados = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
     const sinValor = { ahorro: 0, horas: 0, ejecuciones: 0, playbooks: 0 };
-    // Cada vista muestra solo su nivel: los datos suben ejecuciones -> iniciativa -> global,
-    // pero los totales globales no se repiten en el detalle por iniciativa
-    const metricasPorIniciativa = metricas.filter(metrica => Number(metrica.capa || 2) === 2);
+    // Los datos suben ejecuciones -> iniciativa -> global; el detalle por iniciativa incluye
+    // también las métricas de detalle global de esa iniciativa (el global solo suma las de nivel 3)
+    const metricasPorIniciativa = metricas.filter(metrica => [2, 3].includes(Number(metrica.capa || 2)));
     const metricasGlobales = metricas.filter(metrica => Number(metrica.capa || 2) === 3);
     const globales = agruparMetricasGlobales(metricasGlobales);
 
@@ -1640,9 +1890,7 @@ function actualizarIndicadores(metricas, proyectosPrisma, horas) {
     };
 
     mostrarTotal("kpiAhorro", "notaAhorro", "ahorro");
-    mostrarTotal("kpiHoras", "notaHoras", "horas");
     mostrarTotal("kpiEjecuciones", "notaEjecuciones", "ejecuciones");
-    mostrarTotal("kpiPlaybooks", "notaPlaybooks", "playbooks");
     document.getElementById("kpiProyectos").textContent = formatoNumero(proyectosPrisma);
     // Ejecuciones que las iniciativas reportaron a PRISMA desde el inicio (no estimadas)
     const reportadas = estado.ejecucionesPrisma;
@@ -1653,8 +1901,6 @@ function actualizarIndicadores(metricas, proyectosPrisma, horas) {
         : t("sinEjecucionesPrisma");
 
     pintarRitmos(encontrados.ahorro ? totales.ahorro : null);
-    pintarSelectorAnio();
-    pintarAnio();
     pintarSelectorMes();
     pintarMes();
     pintarResultadosPorProyecto(metricasPorIniciativa, "resultadosPorProyecto");
@@ -1788,7 +2034,6 @@ async function cargarResumen() {
     ultimaCarga = Date.now();
     // Los meses se vuelven a pedir con cada actualización
     estado.meses.clear();
-    estado.anios.clear();
     const habiaCache = cargarCacheResumen();
     actualizarEstadoResumen(habiaCache ? "estadoActualizando" : "estadoCargando");
     try {
