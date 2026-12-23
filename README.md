@@ -89,7 +89,7 @@ DB_NAME=dashboard_db
 DB_PASSWORD=REEMPLAZA_CON_LA_CLAVE_LOCAL
 DB_PORT=5432
 JWT_SECRET=REEMPLAZA_CON_UN_SECRETO_ALEATORIO_LARGO
-JWT_EXPIRES=2h
+JWT_EXPIRES=4h
 ```
 
 Opcionales (si no se indican, valen lo que dice cada comentario):
@@ -350,10 +350,12 @@ Todo lo necesario para que otro sistema (Power BI, Excel, un reporte) arme sus i
 - **Ahorro:** `ahorro` es lo que cada iniciativa generó en el mes según sus métricas (valor mensual × días en operación del mes), igual que el Detalle global. `ahorro_ejecuciones` es la suma del cálculo de sus ejecuciones exitosas, el mismo del Detalle por ejecución: (casos × tiempo de 1 caso a mano − duración de la ejecución) × `costo_hora_hombre_usd`. Los dos coinciden cuando la métrica de ahorro es `api_horas_ahorradas * costo_hora_hombre_usd`.
 - **Meses cerrados:** al cerrar un mes, MIDAS guarda su resultado por iniciativa y borra el detalle de cada ejecución, así que `/ejecuciones` de un mes cerrado puede venir vacío; sus totales siguen en `/mensual` y `/anual`.
 
+El navegador usa una cookie de sesión; un cliente que no es navegador envía `"cliente":"api"` al iniciar sesión y recibe el token en el cuerpo para mandarlo en `Authorization: Bearer`.
+
 Ejemplo en PowerShell:
 
 ```powershell
-$login = Invoke-RestMethod -Method Post -Uri http://localhost:3000/login -ContentType "application/json" -Body '{"email":"usuario@sonda.com","password":"..."}'
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:3000/login -ContentType "application/json" -Body '{"email":"usuario@sonda.com","password":"...","cliente":"api"}'
 Invoke-WebRequest -Uri "http://localhost:3000/api/informes/anual?anio=2026&moneda=CLP&formato=csv" -Headers @{ Authorization = "Bearer " + $login.token } -OutFile informe-2026.csv
 ```
 
@@ -433,6 +435,11 @@ Los logs de auditoría y del sistema se copian a `logs/`. No incluyas contraseñ
 ## Seguridad y datos
 
 - `backend/.env` contiene credenciales y secretos locales; no se comparte ni se sube.
+- **Bloqueo del inicio de sesión (por IP):** los 4 primeros fallos no bloquean; del 5.º al 9.º cada fallo bloquea 1, 2, 3, 4 y 5 minutos, y con el 10.º la IP queda bloqueada **1 hora** y se empieza de cero. El servidor responde 429 con el tiempo que falta y la pantalla de login muestra una cuenta regresiva. Un acierto borra los fallos; una hora sin fallar también. Los contadores están en memoria: reiniciar el servidor los reinicia.
+- **Sesión en cookie HttpOnly:** el token JWT viaja en la cookie `midas_sesion` (`HttpOnly; SameSite=Strict`, y `Secure` cuando la conexión es HTTPS). El JavaScript de la página no puede leerla, así que un XSS no se lleva la sesión; no se guarda nada en `localStorage` ni en `sessionStorage` (solo los datos del usuario, sin secretos). La sesión dura **4 horas** (el token y la cookie vencen juntos; `JWT_EXPIRES` solo la cambia si hace falta). Cerrar sesión llama a `POST /logout`, que borra la cookie.
+  - En el servidor con HTTPS: `COOKIE_SECURE=true`, o `TRUST_PROXY=1` si hay un proxy inverso que termina el HTTPS.
+  - Con la página en otro origen (Live Server), `CORS_ORIGENES` lista los orígenes que pueden usar la cookie (por defecto `http://localhost:5500` y `http://127.0.0.1:5500`).
+  - Las peticiones que cambian datos y llegan con cookie deben venir del propio sitio (se revisa `Origin`), además de `SameSite=Strict`.
 - Las contraseñas de usuarios se almacenan como hashes; el secreto JWT debe ser largo, único y privado.
 - Usa para PRISMA una cuenta autorizada de solo lectura. No conectes una base de producción durante pruebas sin autorización y respaldo.
 - `database/export_bd_prisma_postgres.sql` elimina y recrea el esquema `prisma`: ejecútalo solo sobre una base local preparada para ello.

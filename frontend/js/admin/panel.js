@@ -1,6 +1,6 @@
 ﻿const API = window.MIDAS_API || "http://localhost:3000";
 
-const token = sessionStorage.getItem("token");
+const sesionPanel = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuario = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const perfilDesdeResumen = new URLSearchParams(window.location.search).get("volver") === "resumen";
 const transicionAdmin = document.documentElement.classList.contains("transicion-admin-entrada");
@@ -23,7 +23,7 @@ function irAlLogin() {
 // Evita mostrar el panel antes de comprobar la sesión; la transición revela el contenido suavemente.
 document.body.hidden = !transicionAdmin;
 
-if (!token) {
+if (!sesionPanel) {
     irAlLogin();
 }
 
@@ -50,7 +50,7 @@ function revelarPanelAdmin() {
 }
 
 function cerrarSesion() {
-    sessionStorage.removeItem("token");
+    midasCerrarSesion();
     sessionStorage.removeItem("usuario");
     irAlLogin();
 }
@@ -81,7 +81,7 @@ document.getElementById("btnVolverResumen").addEventListener("click", irAlResume
 // Si el navegador muestra esta página desde su memoria (botón Atrás),
 // se revisa la sesión de nuevo y, si ya no hay, se oculta todo y se manda al login
 window.addEventListener("pageshow", function () {
-    if (!sessionStorage.getItem("token")) {
+    if (!sessionStorage.getItem("usuario")) {
         document.body.hidden = true;
         irAlLogin();
     }
@@ -90,15 +90,14 @@ window.addEventListener("pageshow", function () {
 // Evita revisar el rol dos veces a la vez
 let revisandoRol = false;
 
-// 2. Toda petición pasa por aquí: agrega el token y maneja la sesión vencida
+// 2. Toda petición pasa por aquí: maneja la sesión vencida
 async function llamar(ruta, opciones = {}) {
     let respuesta;
     try {
         respuesta = await fetch(API + ruta, {
             ...opciones,
             headers: {
-                "Content-Type": "application/json",
-                "Authorization": "Bearer " + token
+                "Content-Type": "application/json"
             }
         });
     } catch (error) {
@@ -247,7 +246,7 @@ function pintarQuien() {
 pintarQuien();
 
 document.getElementById("btnSalir").addEventListener("click", () => {
-    sessionStorage.removeItem("token");
+    midasCerrarSesion();
     sessionStorage.removeItem("usuario");
     mostrarTransicionSalidaAdmin("Cerrando sesión", "Hasta pronto", irAlLogin);
 });

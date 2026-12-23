@@ -1,6 +1,6 @@
 ﻿const API_INICIO = window.MIDAS_API || "http://localhost:3000";
 const INTERVALO_ACTUALIZACION_RESUMEN = 15 * 60 * 1000;
-const tokenInicio = sessionStorage.getItem("token");
+const sesionInicio = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuarioInicio = JSON.parse(sessionStorage.getItem("usuario") || "{}");
 const claveCacheResumen = "midas.resumen." + (usuarioInicio.id || usuarioInicio.email || "usuario");
 const DURACION_DESLIZAMIENTO = 1400;
@@ -31,7 +31,7 @@ const estado = {
     estadoDatos: {}
 };
 
-if (!tokenInicio) window.location.replace("../auth/login.html");
+if (!sesionInicio) window.location.replace("../auth/login.html");
 
 // ---------- Idioma y moneda ----------
 let idioma = Object.hasOwn(IDIOMAS_RESUMEN, localStorage.getItem("midas.idioma")) ? localStorage.getItem("midas.idioma") : "es";
@@ -206,7 +206,7 @@ pintarIdiomas();
 
 async function cargarTiposCambio() {
     try {
-        const respuesta = await fetch(API_INICIO + "/tipos-cambio", { headers: { Authorization: "Bearer " + tokenInicio } });
+        const respuesta = await fetch(API_INICIO + "/tipos-cambio");
         if (!respuesta.ok) throw new Error("error " + respuesta.status);
         estado.tiposCambio = await respuesta.json();
     } catch (error) {
@@ -230,7 +230,7 @@ if (!puedeMidas("panel.ver", "usuarios.gestionar", "roles.editar", "actividad.ve
 document.getElementById("btnSalir").addEventListener("click", () => {
     if (salidaEnCurso) return;
     salidaEnCurso = true;
-    sessionStorage.removeItem("token");
+    midasCerrarSesion();
     sessionStorage.removeItem("usuario");
     document.getElementById("transicionInicioTitulo").textContent = t("transCerrando");
     document.getElementById("transicionInicioMensaje").textContent = t("transHastaPronto");
@@ -636,7 +636,7 @@ function detalleIniciativaMes(codigo) {
     const clave = [codigo, e.mes, e.ultima_lectura].join("|");
     if (!detallesIniciativaMes.has(clave)) {
         const params = new URLSearchParams({ iniciativa: codigo, mes: e.mes });
-        detallesIniciativaMes.set(clave, fetch(API_INICIO + "/dashboard/ejecuciones?" + params, { headers: { Authorization: "Bearer " + tokenInicio } })
+        detallesIniciativaMes.set(clave, fetch(API_INICIO + "/dashboard/ejecuciones?" + params)
             .then(r => {
                 if (r.status === 401) { cerrarSesionVencida(); throw new Error("401"); }
                 if (!r.ok) throw new Error("HTTP " + r.status);
@@ -984,7 +984,7 @@ function nombreIniciativaCorto(fila) {
 // Resumen del mes en curso por iniciativa: lo usa el Detalle por iniciativa (ejecuciones -> iniciativa)
 async function cargarEjecucionesMes() {
     try {
-        const respuesta = await fetch(API_INICIO + "/dashboard/ejecuciones", { headers: { Authorization: "Bearer " + tokenInicio } });
+        const respuesta = await fetch(API_INICIO + "/dashboard/ejecuciones");
         if (respuesta.status === 401) return cerrarSesionVencida();
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const datos = await respuesta.json();
@@ -1015,7 +1015,7 @@ async function cargarAnual() {
     const solicitud = ++anual.solicitud;
     try {
         const respuesta = await fetch(API_INICIO + "/dashboard/detalle-anual?moneda=" + encodeURIComponent(codigoMoneda) +
-            (anual.anio ? "&anio=" + encodeURIComponent(anual.anio) : ""), { headers: { Authorization: "Bearer " + tokenInicio } });
+            (anual.anio ? "&anio=" + encodeURIComponent(anual.anio) : ""));
         if (respuesta.status === 401) return cerrarSesionVencida();
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const datos = await respuesta.json();
@@ -1203,9 +1203,7 @@ async function cargarEjecuciones() {
     if (estatus) params.set("estatus", estatus);
     document.getElementById("ejecEstado").textContent = t("estadoCargando");
     try {
-        const respuesta = await fetch(API_INICIO + "/dashboard/ejecuciones?" + params, {
-            headers: { Authorization: "Bearer " + tokenInicio }
-        });
+        const respuesta = await fetch(API_INICIO + "/dashboard/ejecuciones?" + params);
         if (respuesta.status === 401) return cerrarSesionVencida();
         if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
         const datos = await respuesta.json();
@@ -1783,7 +1781,6 @@ async function cargarMes(clave) {
     try {
         // Dos meses: el elegido y el anterior, más la base (dos meses antes) para comparar lo generado en cada uno
         const respuesta = await fetch(API_INICIO + "/dashboard/evolucion-mensual?hasta=" + clave + "&meses=2&capa=3", {
-            headers: { Authorization: "Bearer " + tokenInicio },
             signal: AbortSignal.timeout(60000)
         });
         if (!respuesta.ok) throw new Error("error " + respuesta.status);
@@ -1915,17 +1912,16 @@ function actualizarIndicadores(metricas, proyectosPrisma, horas) {
 
 // ---------- Carga de datos ----------
 function cerrarSesionVencida() {
-    sessionStorage.removeItem("token");
+    midasCerrarSesion();
     sessionStorage.removeItem("usuario");
     window.location.replace("../auth/login.html");
 }
 
 // Para servidores sin /dashboard/resumen: calcula cada métrica por separado
 async function cargarResumenCompatible() {
-    const opciones = { headers: { Authorization: "Bearer " + tokenInicio } };
     const [respuestaMetricas, respuestaProyectos] = await Promise.all([
-        fetch(API_INICIO + "/calculos", opciones),
-        fetch(API_INICIO + "/proyectos", opciones)
+        fetch(API_INICIO + "/calculos"),
+        fetch(API_INICIO + "/proyectos")
     ]);
 
     if ([401, 403].includes(respuestaMetricas.status) || [401, 403].includes(respuestaProyectos.status)) {
@@ -1954,7 +1950,7 @@ async function cargarResumenCompatible() {
         try {
             const respuesta = await fetch(API_INICIO + "/calculos/previsualizar", {
                 method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: "Bearer " + tokenInicio },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ proyecto_id: metrica.proyecto_id, ecuacion: metrica.ecuacion })
             });
             if (respuesta.status === 401) {
@@ -2006,9 +2002,7 @@ function cargarCacheResumen() {
 
 async function cargarHorasAhorradasAcumuladas() {
     try {
-        const respuesta = await fetch(API_INICIO + "/dashboard/horas-ahorradas-acumuladas", {
-            headers: { Authorization: "Bearer " + tokenInicio }
-        });
+        const respuesta = await fetch(API_INICIO + "/dashboard/horas-ahorradas-acumuladas");
         if (respuesta.status === 401 || respuesta.status === 403) return cerrarSesionVencida();
         if (!respuesta.ok) return;
         const datos = await respuesta.json();
@@ -2029,7 +2023,7 @@ async function cargarHorasAhorradasAcumuladas() {
 }
 
 async function cargarResumen() {
-    if (!tokenInicio || resumenCargando) return;
+    if (!sesionInicio || resumenCargando) return;
     resumenCargando = true;
     ultimaCarga = Date.now();
     // Los meses se vuelven a pedir con cada actualización
@@ -2039,7 +2033,6 @@ async function cargarResumen() {
     try {
         // Sin límite de espera, una respuesta colgada bloquearía las actualizaciones siguientes
         const respuesta = await fetch(API_INICIO + "/dashboard/resumen", {
-            headers: { Authorization: "Bearer " + tokenInicio },
             signal: AbortSignal.timeout(60000)
         });
         if (respuesta.status === 401 || respuesta.status === 403) return cerrarSesionVencida();
@@ -2088,7 +2081,7 @@ aplicarTextosFijos();
 mostrarVista();
 actualizarNotaTasa();
 pintarMonedas();
-if (tokenInicio) cargarTiposCambio();
+if (sesionInicio) cargarTiposCambio();
 cargarResumen();
 // Cada 15 minutos por reloj: si el equipo estuvo suspendido, se actualiza en cuanto vuelve
 window.setInterval(() => {

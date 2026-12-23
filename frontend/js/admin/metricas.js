@@ -1,5 +1,5 @@
 const API_METRICAS = window.MIDAS_API || "http://localhost:3000";
-const tokenMetricas = sessionStorage.getItem("token");
+const sesionMetricas = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuarioMetricas = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const puedeDesactivarMetricas = puedeMidas("metricas.estado");
 const cuerpoMetricas = document.getElementById("cuerpo");
@@ -105,7 +105,6 @@ async function desactivarMetrica(metrica) {
     try {
         const respuesta = await fetch(API_METRICAS + "/calculos/" + metrica.id + "/desactivar", {
             method: "PATCH",
-            headers: { Authorization: "Bearer " + tokenMetricas }
         });
         if (respuesta.status === 401 || respuesta.status === 403) {
             window.location.replace("../auth/login.html");
@@ -124,14 +123,12 @@ async function desactivarMetrica(metrica) {
 }
 
 async function cargarMetricasActivas() {
-    if (!tokenMetricas) {
+    if (!sesionMetricas) {
         window.location.replace("../auth/login.html");
         return;
     }
     try {
-        const respuesta = await fetch(API_METRICAS + "/calculos", {
-            headers: { Authorization: "Bearer " + tokenMetricas }
-        });
+        const respuesta = await fetch(API_METRICAS + "/calculos");
         if (respuesta.status === 401 || respuesta.status === 403) {
             window.location.replace("../auth/login.html");
             return;

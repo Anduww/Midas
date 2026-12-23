@@ -1,10 +1,10 @@
 const API = window.MIDAS_API || "http://localhost:3000";
-const token = sessionStorage.getItem("token");
+const sesionActividad = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuario = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const ETIQUETA_ROL = { admin_super: "Admin Super", admin: "Admin", usuario: "Usuario" };
 const ETIQUETA_NIVEL = { info: "Info", warn: "Advertencia", error: "Error" };
 
-if (!token) {
+if (!sesionActividad) {
     window.location.replace("../auth/login.html");
 } else if (!puedeMidas("actividad.ver")) {
     window.location.replace("panel.html");
@@ -77,9 +77,7 @@ async function cargar() {
 
     let respuesta;
     try {
-        respuesta = await fetch(API + "/auditoria?" + params, {
-            headers: { Authorization: "Bearer " + token }
-        });
+        respuesta = await fetch(API + "/auditoria?" + params);
     } catch (error) {
         mostrarMensaje("No se pudo conectar con el servidor. ¿Está corriendo el backend (npm start)?");
         return;
@@ -220,9 +218,7 @@ async function cargarLogs() {
 
     let respuesta;
     try {
-        respuesta = await fetch(API + "/logs-sistema?" + params, {
-            headers: { Authorization: "Bearer " + token }
-        });
+        respuesta = await fetch(API + "/logs-sistema?" + params);
     } catch (error) {
         mostrarMensajeLogs("No se pudo conectar con el servidor. ¿Está corriendo el backend (npm start)?");
         return;
@@ -379,7 +375,7 @@ document.getElementById("numeroPaginaLogs").addEventListener("keydown", function
         if (e.key === "Enter") { paginaLogs = 1; cargarLogs(); }
     }));
 
-if (token) cargar();
+if (sesionActividad) cargar();
 
 // ---------- Filas que caben en la pantalla ----------
 // En computador y tablet, cada página trae tantos registros como caben: la tabla y la paginación se ven

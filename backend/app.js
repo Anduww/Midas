@@ -2,6 +2,8 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
+const sesion = require("./sesion");
+const { crearBloqueoLogin, textoEspera } = require("./bloqueoLogin");
 const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -20,9 +22,12 @@ const { ROLES, INFO_ROLES, CATALOGO, prepararTablaPermisos, crearPermisos } = re
 // ---------- CONFIGURACIÓN OBLIGATORIA ----------
 // Si falta algo en el .env, el servidor avisa y no arranca
 
+// La sesión dura 4 horas; JWT_EXPIRES solo la cambia si hace falta
+const DURACION_SESION = process.env.JWT_EXPIRES || "4h";
+
 const VARIABLES_OBLIGATORIAS = [
     "DB_USER", "DB_HOST", "DB_NAME", "DB_PASSWORD", "DB_PORT",
-    "JWT_SECRET", "JWT_EXPIRES"
+    "JWT_SECRET"
 ];
 
 const faltantes = VARIABLES_OBLIGATORIAS.filter(nombre => !process.env[nombre]);
@@ -40,7 +45,13 @@ const TIEMPO_CACHE_RESUMEN_MS = 30000;
 let cacheResumenDashboard = null;
 let cacheHorasAhorradasAcumuladas = null;
 
-app.use(cors());
+// Con TRUST_PROXY (proxy inverso con HTTPS) Express cree en X-Forwarded-Proto y la cookie sale con Secure
+if (process.env.TRUST_PROXY) app.set("trust proxy", /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
+// Solo los orígenes de CORS_ORIGENES (el Live Server del desarrollo, por defecto) pueden usar la cookie de sesión;
+// el resto sigue con CORS abierto, sin credenciales (clientes que usan "Authorization: Bearer")
+const ORIGENES_CON_COOKIE = sesion.origenesConCredenciales();
+app.use(cors((req, callback) => callback(null, ORIGENES_CON_COOKIE.includes(req.headers.origin)
+    ? { origin: req.headers.origin, credentials: true } : { origin: "*" })));
 app.use(express.json());
 
 // El frontend también se sirve desde aquí: en el servidor basta un solo puerto (http://servidor:3000/auth/login.html)
@@ -550,14 +561,15 @@ async function transaccion(trabajo) {
 // ---------- LÍMITE DE INTENTOS (las rutas públicas) ----------
 // Se guardan en memoria: al reiniciar el servidor los contadores vuelven a cero
 
-const limitarLogin = rateLimit({
-    windowMs: 15 * 60 * 1000,      // ventana de 15 minutos
-    limit: 10,                     // 10 intentos fallidos por IP
-    skipSuccessfulRequests: true,  // los logins correctos no cuentan
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { mensaje: "Demasiados intentos. Espera unos minutos e inténtalo de nuevo." }
-});
+// Login: bloqueo progresivo por IP (5 fallos = 1 min, y sube un minuto por fallo; al 10.º, 1 hora)
+const bloqueoLogin = crearBloqueoLogin();
+setInterval(() => bloqueoLogin.limpiar(), 10 * 60 * 1000).unref();
+
+// Responde 429 con cuánto falta para poder volver a intentar
+function responderBloqueo(res, esperaMs, mensaje) {
+    res.set("Retry-After", String(Math.ceil(esperaMs / 1000)));
+    return res.status(429).json({ codigo: "BLOQUEADO", segundos: Math.ceil(esperaMs / 1000), mensaje: mensaje + " Vuelve a intentarlo en " + textoEspera(esperaMs) + "." });
+}
 
 const limitarRegistro = rateLimit({
     windowMs: 60 * 60 * 1000,      // ventana de 1 hora
@@ -570,12 +582,19 @@ const limitarRegistro = rateLimit({
 // ---------- MIDDLEWARES ----------
 
 async function verificarToken(req, res, next) {
-    // El token llega así: "Authorization: Bearer eyJhbGci..."
+    // El navegador manda el token en una cookie HttpOnly; los clientes de API (Power BI, scripts) en "Authorization: Bearer ..."
+    const cookie = sesion.leerCookies(req.headers.cookie)[sesion.NOMBRE_COOKIE];
     const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.split(" ")[1];
+    const token = cookie || (authHeader && authHeader.split(" ")[1]);
 
     if (!token) {
         return res.status(401).json({ mensaje: "Token requerido" });
+    }
+
+    // Con cookie, una petición que cambia datos debe venir de la propia página (defensa extra además de SameSite=Strict)
+    if (cookie && !["GET", "HEAD", "OPTIONS"].includes(req.method)
+        && !sesion.origenPermitido(req.headers.origin, req.headers.host, ORIGENES_CON_COOKIE)) {
+        return res.status(403).json({ mensaje: "Origen no permitido" });
     }
 
     // 1. Validar la firma y la fecha del token
@@ -2187,8 +2206,22 @@ app.get("/historial", verificarToken, async (req, res) => {
 
 // ---------- LOGIN ----------
 
-app.post("/login", limitarLogin, async (req, res) => {
+// Anota el fallo; si ya toca bloquear, avisa cuánto en vez del mensaje genérico
+function respuestaCredencialesInvalidas(req, res) {
+    const espera = bloqueoLogin.registrarFallo(req.ip);
+    if (!espera) return res.status(401).json({ mensaje: "Credenciales inválidas" });
+    res.locals.mensajeLogSistema = "IP bloqueada por intentos fallidos de inicio de sesión (" + textoEspera(espera) + ")";
+    return responderBloqueo(res, espera, "Credenciales inválidas.");
+}
+
+app.post("/login", async (req, res) => {
     try {
+        // 0. ¿Esta IP está bloqueada por intentos fallidos?
+        const espera = bloqueoLogin.esperaRestanteMs(req.ip);
+        if (espera > 0) {
+            res.locals.mensajeLogSistema = "Intento de inicio de sesión durante un bloqueo";
+            return responderBloqueo(res, espera, "Demasiados intentos fallidos.");
+        }
         const body = req.body || {};
 
         // 1. Leer los datos que envía el cliente (el correo se normaliza)
@@ -2209,7 +2242,7 @@ app.post("/login", limitarLogin, async (req, res) => {
         // 4. Si no existe, mensaje genérico
         if (result.rows.length === 0) {
             res.locals.mensajeLogSistema = "Intento de inicio de sesión con correo no registrado";
-            return res.status(401).json({ mensaje: "Credenciales inválidas" });
+            return respuestaCredencialesInvalidas(req, res);
         }
 
         const usuario = result.rows[0];
@@ -2220,8 +2253,11 @@ app.post("/login", limitarLogin, async (req, res) => {
         // 6. Si no coincide, el MISMO mensaje que arriba
         if (!ok) {
             res.locals.mensajeLogSistema = "Intento de inicio de sesión con contraseña incorrecta";
-            return res.status(401).json({ mensaje: "Credenciales inválidas" });
+            return respuestaCredencialesInvalidas(req, res);
         }
+
+        // Clave correcta: los fallos anteriores de esta IP se olvidan
+        bloqueoLogin.registrarAcierto(req.ip);
 
         // 7. Clave correcta pero cuenta desactivada o sin activar
         if (usuario.desactivado) {
@@ -2240,21 +2276,29 @@ app.post("/login", limitarLogin, async (req, res) => {
         const token = jwt.sign(
             { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol },
             process.env.JWT_SECRET,
-            { expiresIn: process.env.JWT_EXPIRES }
+            { expiresIn: DURACION_SESION }
         );
 
         auditar(usuario, "iniciar sesión", "sesion", usuario.email, req.ip);
         registrarLogSistema({ nivel: "info", origen: "sesion", accion: "login", mensaje: "Inicio de sesión exitoso", detalle: usuario.email, usuario, ip: req.ip });
 
-        // 9. Responder con el token y los datos básicos
+        // 9. El token va en una cookie HttpOnly. Solo un cliente de API (Power BI, scripts) lo recibe también en el cuerpo
+        const { exp, iat } = jwt.decode(token);
+        res.set("Set-Cookie", sesion.cookieDeSesion(token, sesion.esSegura(req), exp - iat));
         res.json({
-            token,
+            ...(body.cliente === "api" ? { token } : {}),
             usuario: { id: usuario.id, nombre: usuario.nombre, rol: usuario.rol, permisos: await permisos.delRol(usuario.rol) }
         });
     } catch (error) {
         console.error(error);
         res.status(500).json({ mensaje: "Error del servidor" });
     }
+});
+
+// Cierra la sesión: borra la cookie (el navegador no puede hacerlo, es HttpOnly)
+app.post("/logout", (req, res) => {
+    res.set("Set-Cookie", sesion.cookieVencida(sesion.esSegura(req)));
+    res.json({ mensaje: "Sesión cerrada" });
 });
 
 // ---------- REGISTRO PÚBLICO (la cuenta nace sin activar) ----------

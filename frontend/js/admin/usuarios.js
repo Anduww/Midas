@@ -1,13 +1,13 @@
 // Página de Usuarios: cuentas (con su editor lateral, sin modal) y la matriz de Roles y permisos.
 // Todo se arma con textContent: nunca se interpreta HTML que venga de la base.
 const API = window.MIDAS_API || "http://localhost:3000";
-const token = sessionStorage.getItem("token");
+const sesionUsuarios = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuario = JSON.parse(sessionStorage.getItem("usuario") || "{}");
 const esSuper = usuario.rol === "admin_super";
 const puedeCuentas = puedeMidas("usuarios.gestionar");
 const puedeEliminar = puedeMidas("usuarios.eliminar");
 
-if (!token) window.location.replace("../auth/login.html");
+if (!sesionUsuarios) window.location.replace("../auth/login.html");
 
 aplicarPermisosMidas();
 
@@ -50,7 +50,7 @@ async function llamar(ruta, opciones = {}) {
     try {
         respuesta = await fetch(API + ruta, {
             ...opciones,
-            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+            headers: { "Content-Type": "application/json" },
             cache: "no-store"
         });
     } catch {
@@ -58,7 +58,7 @@ async function llamar(ruta, opciones = {}) {
         return null;
     }
     if (respuesta.status === 401) {
-        sessionStorage.removeItem("token");
+        midasCerrarSesion();
         sessionStorage.removeItem("usuario");
         window.location.replace("../auth/login.html");
         return null;
