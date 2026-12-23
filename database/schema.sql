@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS public.metrica (
     descripcion VARCHAR(500),
     tipo_resultado VARCHAR(10) NOT NULL DEFAULT 'unica'
         CHECK (tipo_resultado IN ('global', 'unica')),
-    capa SMALLINT NOT NULL DEFAULT 2 CHECK (capa BETWEEN 2 AND 3),
+    capa SMALLINT NOT NULL DEFAULT 2 CHECK (capa BETWEEN 2 AND 4),
     grupo_global_id INTEGER,
     habilitada BOOLEAN NOT NULL DEFAULT TRUE,
     creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -93,7 +93,18 @@ ALTER TABLE public.metrica
     CHECK (tipo_resultado IN ('global', 'unica'));
 ALTER TABLE public.metrica DROP CONSTRAINT IF EXISTS metrica_capa_check;
 ALTER TABLE public.metrica
-    ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 2 AND 3);
+    ADD CONSTRAINT metrica_capa_check CHECK (capa BETWEEN 2 AND 4);
+
+-- Detalle anual: lo que generó cada grupo en cada mes cerrado (en dólares); lo guardado no se recalcula
+CREATE TABLE IF NOT EXISTS public.detalle_anual_mes (
+    mes DATE NOT NULL,
+    grupo_id INTEGER NOT NULL,
+    grupo_nombre VARCHAR(100) NOT NULL,
+    valor NUMERIC(24,6),
+    metricas INTEGER NOT NULL DEFAULT 0,
+    cerrado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (mes, grupo_id)
+);
 
 -- Tipo de cambio vigente desde el dólar (el último leído de la API o corregido a mano)
 CREATE TABLE IF NOT EXISTS public.tipo_cambio (
