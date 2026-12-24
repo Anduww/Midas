@@ -12,8 +12,6 @@ const categoriasResumen = [
     { clave: "ejecuciones", patrones: /\bejecuciones?\b|\bruns?\b/ },
     { clave: "ahorro", patrones: /\bahorro\b|\bsavings?\b/ }
 ];
-const transicionInicio = document.documentElement.classList.contains("transicion-entrada");
-const duracionTransicionInicioMs = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 650;
 let salidaEnCurso = false;
 
 // Lo último que se pintó, para volver a pintarlo al cambiar de idioma o de moneda sin pedir nada al servidor
@@ -222,22 +220,13 @@ document.getElementById("inicialesUsuario").textContent = String(usuarioInicio.n
 const btnPanelAdministracion = document.getElementById("btnPanelAdministracion");
 if (!puedeMidas("panel.ver", "usuarios.gestionar", "roles.editar", "actividad.ver")) {
     btnPanelAdministracion.hidden = true;
-} else {
-    btnPanelAdministracion.addEventListener("click", () => {
-        sessionStorage.setItem("midas.transicionAdmin", "1");
-    });
 }
 document.getElementById("btnSalir").addEventListener("click", () => {
     if (salidaEnCurso) return;
     salidaEnCurso = true;
     midasCerrarSesion();
     sessionStorage.removeItem("usuario");
-    document.getElementById("transicionInicioTitulo").textContent = t("transCerrando");
-    document.getElementById("transicionInicioMensaje").textContent = t("transHastaPronto");
-    document.documentElement.classList.add("transicion-entrada");
-    window.setTimeout(() => {
-        window.location.replace("../auth/login.html");
-    }, duracionTransicionInicioMs);
+    window.location.replace("../auth/login.html");
 });
 
 // ---------- Vistas ----------
@@ -2065,16 +2054,6 @@ async function cargarResumen() {
     } finally {
         resumenCargando = false;
     }
-}
-
-if (transicionInicio) {
-    window.setTimeout(() => {
-        document.documentElement.classList.add("transicion-saliendo");
-        window.setTimeout(() => {
-            document.documentElement.classList.remove("transicion-entrada", "transicion-saliendo");
-            document.body.style.overflow = "";
-        }, duracionTransicionInicioMs < 300 ? 150 : 700);
-    }, duracionTransicionInicioMs);
 }
 
 aplicarTextosFijos();

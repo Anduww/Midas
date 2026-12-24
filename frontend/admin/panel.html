@@ -11,8 +11,8 @@
     <script src="../js/auth/guard.js?v=20261224-cookie1"></script>
     <script src="../js/permisos.js?v=20261215-permisos"></script>
     <title>MIDAS · Panel de administración</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="../assets/vendor/bootstrap/bootstrap.min.css?v=5.3.2" rel="stylesheet">
+    <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css?v=1.11.1" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=20261130-logo">
     <link href="../css/buttons.css" rel="stylesheet">
     <style>
@@ -60,51 +60,17 @@
             transition: none;
         }
 
-        .transicion-admin { position: fixed; z-index: 3000; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, rgba(0, 217, 232, .13), transparent 30rem), rgba(3, 11, 21, .98); opacity: 0; visibility: hidden; transition: opacity .7s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .7s; }
-        .transicion-admin-contenido { width: min(22rem, calc(100vw - 3rem)); text-align: center; animation: admin-aparecer .7s cubic-bezier(.2, .8, .2, 1) both; }
-        .transicion-admin-logo { width: min(15rem, 68vw); height: auto; filter: drop-shadow(0 0 1.5rem rgba(217, 148, 10, .22)); animation: admin-resplandor 2.4s ease-in-out infinite; }
-        .transicion-admin-titulo { margin: 1.5rem 0 .4rem; color: #f5fbff; font-size: 1.1rem; font-weight: 600; }
-        .transicion-admin-mensaje { color: #a9bdcc; font-size: .9rem; }
-        .transicion-admin-progreso { width: 10rem; height: 2px; margin: 1.5rem auto 0; overflow: hidden; border-radius: 2px; background: rgba(169, 189, 204, .18); }
-        .transicion-admin-progreso::after { display: block; width: 45%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, transparent, #00d9e8, #f5fbff, transparent); content: ""; animation: admin-progreso 1.25s ease-in-out infinite; }
-        html.transicion-admin-entrada .transicion-admin { opacity: 1; visibility: visible; transition-delay: 0s, 0s; }
-        html.transicion-admin-entrada:not(.transicion-admin-listo) .contenido-admin { opacity: 0; transform: translateY(10px); }
-        .contenido-admin { transition: opacity .7s cubic-bezier(.22, 1, .36, 1), transform .7s cubic-bezier(.22, 1, .36, 1); }
-        html.transicion-admin-listo .contenido-admin { opacity: 1; transform: translateY(0); }
-        html.transicion-admin-desvanecer .transicion-admin { opacity: 0; visibility: hidden; transition-delay: 0s, .7s; }
-        html.transicion-admin-navegando .contenido-admin { opacity: 0; transform: translateY(-6px); }
-        html.transicion-admin-rapida .transicion-admin { transition: opacity .2s ease, visibility 0s linear .2s; }
-        html.transicion-admin-rapida.transicion-admin-entrada .transicion-admin { transition-delay: 0s, 0s; }
-        html.transicion-admin-rapida .contenido-admin { transition: opacity .2s ease, transform .2s ease; }
-        @keyframes admin-aparecer { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-        @keyframes admin-resplandor { 50% { filter: drop-shadow(0 0 2.1rem rgba(255, 210, 74, .4)); } }
-        @keyframes admin-progreso { from { transform: translateX(-120%); } to { transform: translateX(250%); } }
-        @media (prefers-reduced-motion: reduce) { .transicion-admin, .transicion-admin-contenido, .transicion-admin-logo, .transicion-admin-progreso::after { animation: none; transition-duration: .15s; } }
     </style>
     <link href="../css/app.css?v=20261130-sonda" rel="stylesheet">
     <link href="../css/tablero.css?v=20261130-barra" rel="stylesheet">
     <link href="../css/perfil.css?v=20261130-perfil2" rel="stylesheet">
     <link href="../css/admin.css?v=20261223-var2" rel="stylesheet">
-    <script>
-        if (sessionStorage.getItem("midas.transicionAdmin") === "1") {
-            document.documentElement.classList.add("transicion-admin-entrada");
-            sessionStorage.removeItem("midas.transicionAdmin");
-        }
-    </script>
-    <link href="../css/tema-claro.css?v=20261223-var1" rel="stylesheet">
+    <link href="../css/tema-claro.css?v=20261224-local1" rel="stylesheet">
     <link href="../css/responsivo.css?v=20261222-planilla1" rel="stylesheet">
     <link href="../css/barras.css?v=20261220-lista" rel="stylesheet">
     <script src="../js/barras.js?v=20261215-barras3"></script>
 </head>
 <body class="bg-black">
-    <div class="transicion-admin" role="status" aria-live="polite">
-        <div class="transicion-admin-contenido">
-            <img class="transicion-admin-logo" src="../assets/midas-emblema.svg?v=20261130-logo" alt="MIDAS, el toque de oro">
-            <div id="transicionAdminTitulo" class="transicion-admin-titulo">Entrando al panel de administración</div>
-            <div id="transicionAdminMensaje" class="transicion-admin-mensaje">Cargando tus herramientas</div>
-            <div class="transicion-admin-progreso" aria-hidden="true"></div>
-        </div>
-    </div>
     <div class="container-fluid contenido-admin">
         <div class="row">
             <div class="barra-superior col-12 d-flex justify-content-between align-items-center bg-body px-3 px-lg-4 py-3 border-bottom border-secondary-subtle">
@@ -724,9 +690,9 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../assets/vendor/bootstrap/bootstrap.bundle.min.js?v=5.3.2"></script>
     <script src="../js/toast.js"></script>
     <script src="../js/admin/selector-lista.js?v=20261209-lista"></script>
-    <script src="../js/admin/panel.js?v=20261224-cookie1"></script>
+    <script src="../js/admin/panel.js?v=20261224-local1"></script>
 </body>
 </html>

@@ -227,25 +227,6 @@ a.panel-tasas-accion { text-decoration: none; }
     .tabla-tasas td:nth-child(2), .tabla-tasas td.nota { display: none; }
 }
 
-/* Transición de entrada y salida */
-.contenido-resumen { transition: opacity .7s cubic-bezier(.22, 1, .36, 1), transform .7s cubic-bezier(.22, 1, .36, 1); }
-html.transicion-entrada:not(.transicion-saliendo) .contenido-resumen { opacity: 0; transform: translateY(10px); }
-html.transicion-saliendo .contenido-resumen { opacity: 1; transform: translateY(0); }
-.transicion-sonda { position: fixed; z-index: 2000; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, rgba(0, 217, 232, .13), transparent 30rem), rgba(3, 11, 21, .98); opacity: 0; visibility: hidden; transition: opacity .7s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .7s; }
-.transicion-sonda-contenido { width: min(22rem, calc(100vw - 3rem)); text-align: center; animation: sonda-aparecer .7s cubic-bezier(.2, .8, .2, 1) both; }
-.transicion-sonda-logo { width: min(12rem, 65vw); filter: drop-shadow(0 0 1.5rem rgba(0, 217, 232, .22)); animation: sonda-resplandor 2.4s ease-in-out infinite; }
-.transicion-sonda-titulo { margin: 2rem 0 .4rem; color: #f5fbff; font-size: 1.1rem; font-weight: 600; letter-spacing: .02em; }
-.transicion-sonda-mensaje { color: #a9bdcc; font-size: .9rem; }
-.transicion-sonda-progreso { width: 10rem; height: 2px; margin: 1.5rem auto 0; overflow: hidden; border-radius: 2px; background: rgba(169, 189, 204, .18); }
-.transicion-sonda-progreso::after { display: block; width: 45%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, transparent, #00d9e8, #f5fbff, transparent); content: ""; animation: sonda-progreso 1.25s ease-in-out infinite; }
-html.transicion-entrada .transicion-sonda { opacity: 1; visibility: visible; transition-delay: 0s, 0s; }
-html.transicion-entrada body { overflow: hidden; }
-html.transicion-saliendo .transicion-sonda { opacity: 0; visibility: hidden; transition-delay: 0s, .7s; }
-@keyframes sonda-aparecer { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes sonda-resplandor { 50% { filter: drop-shadow(0 0 2.1rem rgba(0, 217, 232, .42)); } }
-@keyframes sonda-progreso { from { transform: translateX(-120%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .transicion-sonda, .transicion-sonda-contenido, .transicion-sonda-logo, .transicion-sonda-progreso::after { animation: none; transition-duration: .15s; } }
-
 /* Tarjeta mínima de cada iniciativa */
 .proyecto { display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; }
 .proyecto-encabezado { display: grid; gap: .35rem; }
