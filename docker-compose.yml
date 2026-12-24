@@ -1,29 +1,18 @@
 # MIDAS en Docker, vinculado al PRISMA local (compose "prisma-local", red prisma-local_default).
 # Requisitos: PRISMA arriba antes que MIDAS (si no existe la red, compose se detiene).
-# Uso: docker compose up -d --build     (configuración en .env.docker; ver .env.docker.example)
+# Uso: docker compose up -d --build     (toda la configuración está en .env.docker; ver .env.docker.example)
 name: midas
 
 services:
   midas-web:
     build: .
     image: midas-web:local
-    env_file: .env.docker
-    environment:
-      - PORT=3000
-      - DB_HOST=midas-db
-      - DB_PORT=5432
-      - DB_NAME=${MIDAS_DB:-dashboard_db}
-      - DB_USER=${MIDAS_DB_USER:-postgres}
-      - DB_PASSWORD=${MIDAS_DB_PASSWORD:?Defina MIDAS_DB_PASSWORD en .env}
-      # PRISMA dentro de su red de Docker (web = API, db = base de respaldo en solo lectura)
-      - PRISMA_API_BASE_URL=http://web:5000
-      - PRISMA_DB_HOST=db
-      - PRISMA_DB_PORT=5432
+    env_file: .env.docker   # toda la configuración: PORT, PRISMA_*, JWT_*, DB_*
     # Los logs de auditoría y del sistema se copian a la carpeta logs/ del proyecto
     volumes:
       - ./logs:/app/logs
     ports:
-      - "${MIDAS_PUERTO:-3000}:3000"
+      - "3000:3000"   # puerto del equipo : PORT de .env.docker (si cambias uno, cambia el otro)
     networks: [default, prisma]
     depends_on:
       midas-db:
@@ -41,14 +30,13 @@ services:
 
   midas-db:
     image: postgres:18-alpine
-    environment:
-      - POSTGRES_USER=${MIDAS_DB_USER:-postgres}
-      - POSTGRES_PASSWORD=${MIDAS_DB_PASSWORD:?Defina MIDAS_DB_PASSWORD en .env}
-      - POSTGRES_DB=${MIDAS_DB:-dashboard_db}
+    env_file: .env.docker   # POSTGRES_USER, POSTGRES_PASSWORD y POSTGRES_DB
     volumes:
       - pgdata:/var/lib/postgresql
+      # La primera vez que se crea la base (volumen vacío) se cargan solas las tablas; después no se vuelve a ejecutar
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${MIDAS_DB_USER:-postgres} -d ${MIDAS_DB:-dashboard_db}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 10

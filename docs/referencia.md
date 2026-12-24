@@ -439,7 +439,7 @@ Pruebas: `npm test` desde `backend`. Las de sincronización necesitan una base P
 
 MIDAS incluye `Dockerfile`, `docker-compose.yml` y `.dockerignore`. Levanta dos contenedores: `midas-web` (backend y frontend, puerto 3000) y `midas-db` (PostgreSQL de MIDAS), conectados a la red del PRISMA local.
 
-1. Copia `.env.docker.example` a `.env.docker` y completa los valores (nunca se sube a Git). Define también `MIDAS_DB_PASSWORD`.
+1. Copia `.env.docker.example` a `.env.docker` y completa los valores (nunca se sube a Git). La contraseña de la base se escribe en `DB_PASSWORD` y `POSTGRES_PASSWORD` (la misma).
 2. Levanta PRISMA primero; si su red no existe, Compose se detiene.
 3. `docker compose up -d --build`. La imagen **copia** `backend/` y `frontend/`: tras cada cambio hay que reconstruir con `docker compose up -d --build midas-web`.
 4. No ejecutes `npm start` a la vez: usan el mismo puerto 3000.
