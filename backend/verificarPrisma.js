@@ -1,6 +1,6 @@
 // Prueba de conciliación: compara lo que la API de PRISMA entrega ahora con lo que MIDAS tiene guardado.
 // Solo hace GET a PRISMA y SELECT en la base de MIDAS; no modifica nada. Se ejecuta donde estén las variables:
-//   docker exec midas-midas-web-1 node verificarPrisma.js
+//   docker compose exec midas-web node verificarPrisma.js
 // Termina con código 0 si todo cuadra y 1 si hay diferencias o no se pudo leer.
 const { Pool } = require("pg");
 const { crearClientePrisma, leerConfiguracion } = require("./prismaApi");

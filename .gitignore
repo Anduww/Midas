@@ -54,3 +54,6 @@ npm-debug.log*
 
 # Notas privadas de seguridad (el repositorio es público)
 docs/puntos-que-cubrir.md
+
+# Ajustes locales de Docker de cada equipo
+docker-compose.override.yml

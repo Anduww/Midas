@@ -1,0 +1,16 @@
+# Solo si PRISMA corre en Docker en ESTE MISMO equipo: une MIDAS a la red de PRISMA para que lo vea como http://web:5000.
+# Si PRISMA está en otro servidor (una URL), no se usa: basta con PRISMA_API_BASE_URL en .env.docker.
+#
+# Uso:  docker compose -f docker-compose.yml -f docker-compose.prisma-local.yml up -d --build
+#   o copia este archivo como docker-compose.override.yml (Compose lo carga solo, y Git lo ignora):
+#       Copy-Item docker-compose.prisma-local.yml docker-compose.override.yml
+# Requisito: PRISMA arriba antes que MIDAS. El nombre de su red se ve con:  docker network ls
+# (si no es prisma-local_default, cámbialo abajo).
+services:
+  midas-web:
+    networks: [default, prisma]
+
+networks:
+  prisma:
+    external: true
+    name: prisma-local_default
