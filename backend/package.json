@@ -6,7 +6,8 @@
     "start": "node app.js",
     "test": "node --test",
     "crear-usuario": "node crearAdmin.js",
-    "generar-demo": "node generarDatosDemo.js"
+    "generar-demo": "node generarDatosDemo.js",
+    "verificar-prisma": "node verificarPrisma.js"
   },
   "dependencies": {
     "@faker-js/faker": "^10.1.0",

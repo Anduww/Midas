@@ -299,6 +299,12 @@ const prismaPool = new Pool({
 });
 const PRISMA_REAL = Boolean(process.env.PRISMA_DB_NAME);
 
+// Si la base se reinicia o corta una conexión ociosa, el pool avisa con un evento "error"; sin escucharlo,
+// Node cierra el proceso. Se registra y el pool abre una conexión nueva en la siguiente consulta.
+for (const [nombre, conexiones] of [["MIDAS", pool], ["PRISMA", prismaPool]]) {
+    conexiones.on("error", error => console.error("Conexión " + nombre + " a la base cortada (se reabre sola):", error.message));
+}
+
 const proyectosPrisma = crearProyectosPrisma({ pool, prismaPool });
 
 // Única fuente de variables de PRISMA: lo leído de su API (tablas prisma_*)

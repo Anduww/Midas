@@ -22,33 +22,44 @@ MIDAS se ejecuta siempre en Docker: dos contenedores, `midas-web` (backend y fro
 
 **Requisitos:** Docker con Compose y el PRISMA local levantado antes (MIDAS se une a su red `prisma-local_default`; si no existe, Compose se detiene).
 
-**Variables de entorno.** Ningún archivo con valores reales se sube a Git.
+**Configuración: un solo archivo, `.env.docker`** (no se sube a Git; la plantilla es `.env.docker.example`, con cada variable explicada):
 
-| Archivo | Variable | Para qué |
-|---|---|---|
-| `.env` | `MIDAS_DB_PASSWORD` | Contraseña de la base de MIDAS (obligatoria). |
-| `.env` | `MIDAS_PUERTO`, `MIDAS_DB`, `MIDAS_DB_USER` | Opcionales: puerto (3000), base (`dashboard_db`) y usuario (`postgres`). |
-| `.env.docker` | `JWT_SECRET` | Secreto de la sesión; aleatorio y de al menos 32 caracteres. |
-| `.env.docker` | `JWT_EXPIRES` | Vida de la sesión (por defecto `4h`). |
-| `.env.docker` | `PRISMA_API_TOKEN`, `PRISMA_SYNC_HABILITADA` | Lectura de la API de PRISMA (apagada por defecto). |
-| `.env.docker` | `PRISMA_DB_*` | Copia de solo lectura de la base de PRISMA, si se usa. |
-| `.env.docker` | `TIPOS_CAMBIO_AUTOMATICO`, `TIPOS_CAMBIO_API_URL` | Tipos de cambio leídos de una API cada mes. |
-| `.env.docker` | `COOKIE_SECURE`, `TRUST_PROXY`, `CORS_ORIGENES` | Cookie de sesión con HTTPS y orígenes permitidos. |
+| Variable | Para qué |
+|---|---|
+| `PORT` | Puerto de la aplicación dentro del contenedor (3000). Se publica como `3000:3000` en `docker-compose.yml`. |
+| `PRISMA_API_BASE_URL` | Dirección de la API de PRISMA (la PRISMA local de Docker es `http://web:5000`). |
+| `PRISMA_API_TOKEN` | Token LECTOR creado en tu propia instancia de PRISMA; permite a MIDAS leer (solo lectura). |
+| `PRISMA_SYNC_HABILITADA` | `true`: MIDAS lee la API de PRISMA al arrancar y cada 24 h. `false`: no lee nada. |
+| `JWT_SECRET` | Secreto con el que se firman las sesiones; aleatorio y de al menos 32 caracteres. |
+| `JWT_EXPIRES` | Vida de la sesión (por defecto `4h`). |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | Cómo se conecta la aplicación a su base. Ya vienen con los valores correctos (`midas-db`, `5432`, `dashboard_db`, `postgres`). |
+| `DB_PASSWORD` y `POSTGRES_PASSWORD` | Contraseña de la base de MIDAS. **Inventa una y escribe la misma en las dos.** |
+| `POSTGRES_USER`, `POSTGRES_DB` | Con qué usuario y nombre se crea la base la primera vez; deben ser iguales a `DB_USER` y `DB_NAME`. |
 
-`docker-compose.yml` ya fija la conexión entre contenedores (`DB_HOST=midas-db` y la URL de la API de PRISMA). La plantilla es `.env.docker.example`.
+Las variables opcionales (`COOKIE_SECURE`, `TRUST_PROXY`, `CORS_ORIGENES`, `TIPOS_CAMBIO_*`) vienen comentadas al final de la plantilla.
+
+**La base de datos es tuya y nueva.** MIDAS no se conecta a la base de otra persona: al levantar Docker se crea una base PostgreSQL **vacía** dentro de tu propio Docker (el contenedor `midas-db`) y, solo esa primera vez, carga sola las tablas desde `database/schema.sql`. La contraseña es la que inventes tú en `.env.docker`. Los datos viven en el volumen `pgdata` de tu equipo y sobreviven a las reconstrucciones.
+
+`docker-compose.yml` ya fija la conexión entre contenedores (`DB_HOST=midas-db`).
 
 **Primera puesta en marcha:**
 
 ```powershell
-Copy-Item .env.docker.example .env.docker    # completa los valores
-Set-Content .env "MIDAS_DB_PASSWORD=una-clave-larga"
-docker compose up -d --build                 # midas-web y midas-db
-docker cp database/schema.sql midas-midas-db-1:/tmp/schema.sql
-docker exec midas-midas-db-1 psql -U postgres -d dashboard_db -f /tmp/schema.sql   # crea las tablas (solo la primera vez)
-docker exec -it midas-midas-web-1 npm run crear-usuario                            # crea el primer administrador
+Copy-Item .env.docker.example .env.docker    # 1. completa los valores (ver tabla)
+docker compose up -d --build                 # 2. levanta midas-web y midas-db (crea la base y sus tablas)
+docker exec -it midas-midas-web-1 npm run crear-usuario   # 3. crea el primer administrador
 ```
 
-Abre `http://localhost:3000` e inicia sesión.
+Abre `http://localhost:3000` e inicia sesión con ese administrador.
+
+**Datos de acceso y versiones:**
+
+| Qué | Valor |
+|---|---|
+| Aplicación | `http://localhost:3000` (puerto 3000; entrada en `/auth/login.html`) |
+| Base de datos | No se abre al exterior; se consulta con `docker exec -it midas-midas-db-1 psql -U postgres -d dashboard_db` |
+| Versiones | Node.js 22 (`midas-web`) y PostgreSQL 18 (`midas-db`) |
+| Contenedores | `midas-midas-web-1` y `midas-midas-db-1` |
 
 **Comandos de mantenimiento** (solo para quien administra el servidor; MIDAS no los necesita para funcionar: los contenedores se reinician solos y la sincronización con PRISMA, los tipos de cambio y el cierre de cada mes son automáticos):
 
@@ -57,6 +68,7 @@ Abre `http://localhost:3000` e inicia sesión.
 | Aplicar un cambio de código (la imagen **copia** `backend/` y `frontend/`) | `docker compose up -d --build midas-web` |
 | Ver los logs | `docker compose logs -f midas-web` |
 | Detener / volver a iniciar | `docker compose stop` / `docker compose start` |
+| Comprobar que los datos de MIDAS coinciden con los de PRISMA | `docker exec midas-midas-web-1 node verificarPrisma.js` (solo lee; termina con error si hay diferencias) |
 | Consultar la base | `docker exec -it midas-midas-db-1 psql -U postgres -d dashboard_db` |
 
 Los datos de la base viven en el volumen `pgdata` y sobreviven a las reconstrucciones. Los logs del sistema y de auditoría se copian a `logs/`.
@@ -113,9 +125,9 @@ Flujo de datos: PRISMA → copia local (`prisma_*`) → ecuaciones de las métri
 **Problemas frecuentes:**
 
 - *`midas-web` no inicia o se reinicia:* mira `docker compose logs midas-web`. Suele faltar una variable de `.env.docker` o `JWT_SECRET` tiene menos de 32 caracteres.
-- *Compose dice que falta `MIDAS_DB_PASSWORD` o la red `prisma-local_default`:* crea el archivo `.env` con la contraseña y levanta primero el PRISMA local.
-- *No conecta a la base o faltan tablas:* comprueba que `midas-midas-db-1` esté `healthy` (`docker ps`) y que `database/schema.sql` se haya cargado.
-- *No aparecen proyectos:* confirma que `PRISMA_API_TOKEN` y `PRISMA_SYNC_HABILITADA=true` estén en `.env.docker` y que el PRISMA local esté arriba.
+- *Compose dice que falta la red `prisma-local_default`:* levanta primero el PRISMA local.
+- *No conecta a la base:* comprueba que `midas-midas-db-1` esté `healthy` (`docker ps`) y que `DB_PASSWORD` y `POSTGRES_PASSWORD` sean la misma clave. Si cambiaste la clave después de crear la base, la base conserva la anterior: usa la original, o borra el volumen `pgdata` (se pierden los datos).
+- *No aparecen proyectos:* confirma que `PRISMA_API_BASE_URL`, `PRISMA_API_TOKEN` y `PRISMA_SYNC_HABILITADA=true` estén en `.env.docker` y que el PRISMA local esté arriba.
 - *Tras un bloqueo en el login:* 5 fallos seguidos bloquean 1 minuto y el tiempo sube un minuto por fallo; con el 10.º, 1 hora. Reiniciar el servidor lo libera.
 - *No ves un cambio de la interfaz:* reconstruye la imagen, sube la versión `?v=` del archivo y refresca con `Ctrl + F5`.
 
