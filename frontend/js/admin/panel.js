@@ -3,11 +3,6 @@
 const sesionPanel = sessionStorage.getItem("usuario") !== null; // la sesión real vive en una cookie HttpOnly
 const usuario = JSON.parse(sessionStorage.getItem("usuario")) || {};
 const perfilDesdeResumen = new URLSearchParams(window.location.search).get("volver") === "resumen";
-const transicionAdmin = document.documentElement.classList.contains("transicion-admin-entrada");
-const duracionTransicionAdminMs = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 650;
-let salidaEnCurso = false;
-let temporizadorTransicionAdmin;
-let transicionAdminTiempoCumplido = !transicionAdmin;
 
 // Lo que se muestra depende de los permisos del rol (Usuarios > Roles y permisos); el servidor los vuelve a revisar
 const puede = (...claves) => puedeMidas(...claves);
@@ -20,33 +15,15 @@ function irAlLogin() {
     window.location.replace("../auth/login.html");
 }
 
-// Evita mostrar el panel antes de comprobar la sesión; la transición revela el contenido suavemente.
-document.body.hidden = !transicionAdmin;
+// Evita mostrar el panel antes de comprobar la sesión
+document.body.hidden = true;
 
 if (!sesionPanel) {
     irAlLogin();
 }
 
-if (transicionAdmin) {
-    temporizadorTransicionAdmin = window.setTimeout(() => {
-        transicionAdminTiempoCumplido = true;
-        revelarPanelAdmin();
-    }, duracionTransicionAdminMs);
-}
-
 function revelarPanelAdmin() {
     document.body.hidden = false;
-    if (!transicionAdmin || !transicionAdminTiempoCumplido ||
-        document.documentElement.classList.contains("transicion-admin-listo")) return;
-
-    document.documentElement.classList.add("transicion-admin-listo", "transicion-admin-desvanecer");
-    temporizadorTransicionAdmin = window.setTimeout(() => {
-        document.documentElement.classList.remove(
-            "transicion-admin-entrada",
-            "transicion-admin-listo",
-            "transicion-admin-desvanecer"
-        );
-    }, duracionTransicionAdminMs);
 }
 
 function cerrarSesion() {
@@ -54,29 +31,6 @@ function cerrarSesion() {
     sessionStorage.removeItem("usuario");
     irAlLogin();
 }
-
-function mostrarTransicionSalidaAdmin(titulo, mensaje, destino, duracion = duracionTransicionAdminMs) {
-    if (salidaEnCurso) return;
-    salidaEnCurso = true;
-    window.clearTimeout(temporizadorTransicionAdmin);
-    document.documentElement.classList.remove("transicion-admin-desvanecer");
-    document.getElementById("transicionAdminTitulo").textContent = titulo;
-    document.getElementById("transicionAdminMensaje").textContent = mensaje;
-    if (duracion < duracionTransicionAdminMs) {
-        document.documentElement.classList.add("transicion-admin-rapida");
-    }
-    document.documentElement.classList.add("transicion-admin-entrada", "transicion-admin-navegando");
-    window.setTimeout(destino, duracion);
-}
-
-function irAlResumenDesdePanel(event) {
-    event.preventDefault();
-    mostrarTransicionSalidaAdmin("Dirigiéndote al resumen", "Cargando tus resultados", () => {
-        window.location.href = "../resumen/inicio.html";
-    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 220);
-}
-
-document.getElementById("btnVolverResumen").addEventListener("click", irAlResumenDesdePanel);
 
 // Si el navegador muestra esta página desde su memoria (botón Atrás),
 // se revisa la sesión de nuevo y, si ya no hay, se oculta todo y se manda al login
@@ -248,7 +202,7 @@ pintarQuien();
 document.getElementById("btnSalir").addEventListener("click", () => {
     midasCerrarSesion();
     sessionStorage.removeItem("usuario");
-    mostrarTransicionSalidaAdmin("Cerrando sesión", "Hasta pronto", irAlLogin);
+    irAlLogin();
 });
 
 aplicarPermisosMidas();
@@ -1663,9 +1617,9 @@ const volverAResumen = perfilDesdeResumen || !puedeVerPanel;
 document.getElementById("btnVolverPanelTexto").textContent = volverAResumen
     ? "Volver al resumen"
     : "Volver al panel";
-document.getElementById("btnVolverPanel").addEventListener("click", function (evento) {
+document.getElementById("btnVolverPanel").addEventListener("click", function () {
     if (volverAResumen) {
-        irAlResumenDesdePanel(evento);
+        window.location.href = "../resumen/inicio.html";
         return;
     }
     mostrarPanelAdministracion();

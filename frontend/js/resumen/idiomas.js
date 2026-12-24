@@ -8,10 +8,6 @@ const IDIOMAS_RESUMEN = {
 
 const TEXTOS_RESUMEN = {
     es: {
-        transBienvenido: "Bienvenido a MIDAS",
-        transCargando: "Cargando tus resultados",
-        transCerrando: "Cerrando sesión",
-        transHastaPronto: "Hasta pronto",
         navSecciones: "Secciones del resumen",
         navGlobal: "Detalle global",
         navGlobalSub: "Todas las iniciativas",
@@ -312,10 +308,6 @@ const TEXTOS_RESUMEN = {
         tasaNoDisponible: "Tipo de cambio no disponible: los valores se muestran en US$."
     },
     en: {
-        transBienvenido: "Welcome to MIDAS",
-        transCargando: "Loading your results",
-        transCerrando: "Signing out",
-        transHastaPronto: "See you soon",
         navSecciones: "Summary sections",
         navGlobal: "Global detail",
         navGlobalSub: "All initiatives",
@@ -616,10 +608,6 @@ const TEXTOS_RESUMEN = {
         tasaNoDisponible: "Exchange rate not available: values are shown in US$."
     },
     pt: {
-        transBienvenido: "Bem-vindo ao MIDAS",
-        transCargando: "Carregando seus resultados",
-        transCerrando: "Encerrando a sessão",
-        transHastaPronto: "Até logo",
         navSecciones: "Seções do resumo",
         navGlobal: "Detalhe global",
         navGlobalSub: "Todas as iniciativas",

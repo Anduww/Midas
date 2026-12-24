@@ -70,13 +70,8 @@ async function iniciarSesion(evento) {
             return;
         }
 
-        // El token ya viene en una cookie HttpOnly; aquí solo se guardan los datos del usuario (solo duran mientras la pestaña esté abierta) y pasar al dashboard
+        // El token ya viene en una cookie HttpOnly; aquí solo se guardan los datos del usuario (duran mientras la pestaña esté abierta) y se pasa al resumen
         sessionStorage.setItem("usuario", JSON.stringify(data.usuario));
-        sessionStorage.setItem("midas.transicionInicio", "1");
-        document.getElementById("transicionSonda").classList.add("conectando");
-        document.getElementById("transicionSonda").setAttribute("aria-hidden", "false");
-        const esperaTransicion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 350;
-        await new Promise(resolve => window.setTimeout(resolve, esperaTransicion));
         window.location.replace("../resumen/inicio.html");
 
     } catch (error) {

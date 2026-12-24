@@ -1,5 +1,5 @@
-# MIDAS en Docker, vinculado al PRISMA local (compose "prisma-local", red prisma-local_default).
-# Requisitos: PRISMA arriba antes que MIDAS (si no existe la red, compose se detiene).
+# MIDAS en Docker: midas-web (aplicación) y midas-db (base). Lee PRISMA por la URL de PRISMA_API_BASE_URL (.env.docker).
+# Si PRISMA corre en Docker en este mismo equipo, MIDAS debe unirse a su red: ver docker-compose.prisma-local.yml.
 # Uso: docker compose up -d --build     (toda la configuración está en .env.docker; ver .env.docker.example)
 name: midas
 
@@ -8,12 +8,15 @@ services:
     build: .
     image: midas-web:local
     env_file: .env.docker   # toda la configuración: PORT, PRISMA_*, JWT_*, DB_*
+    environment:
+      # Conexión a la base: son fijos (siempre la misma red de Docker) y por eso no se editan en .env.docker
+      - DB_HOST=midas-db        # nombre del servicio de la base, más abajo
+      - DB_PORT=5432            # puerto interno de PostgreSQL; no se publica al exterior
     # Los logs de auditoría y del sistema se copian a la carpeta logs/ del proyecto
     volumes:
       - ./logs:/app/logs
     ports:
       - "3000:3000"   # puerto del equipo : PORT de .env.docker (si cambias uno, cambia el otro)
-    networks: [default, prisma]
     depends_on:
       midas-db:
         condition: service_healthy
@@ -30,6 +33,7 @@ services:
 
   midas-db:
     image: postgres:18-alpine
+    # PostgreSQL escucha en su puerto estándar, 5432, solo dentro de la red de Docker (no hay "ports:" a propósito)
     env_file: .env.docker   # POSTGRES_USER, POSTGRES_PASSWORD y POSTGRES_DB
     volumes:
       - pgdata:/var/lib/postgresql
@@ -41,11 +45,6 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
-
-networks:
-  prisma:
-    external: true
-    name: prisma-local_default
 
 volumes:
   pgdata:

@@ -82,7 +82,6 @@ html[data-tema="claro"] .modal-footer { border-color: var(--midas-border); backg
 html[data-tema="claro"] :is(.navbar, .bg-body) { background-color: rgba(255, 255, 255, .92) !important; }
 html[data-tema="claro"] .carrusel-puntos span { background: #c9d6df; }
 html[data-tema="claro"] .carrusel-puntos span.activo { background: var(--midas-cyan); }
-html[data-tema="claro"] :is(.transicion-sonda, .transicion-admin) { background: radial-gradient(circle at 50% 45%, rgba(5, 151, 170, .10), transparent 30rem), rgba(238, 243, 247, .98); }
 
 /* Botones de la barra superior y selectores */
 html[data-tema="claro"] :is(.boton-barra, .selector-barra) { border-color: var(--midas-border); background: #ffffff; color: var(--midas-text); }
@@ -113,7 +112,7 @@ html[data-tema="claro"] .selector-barra .form-select { background-color: transpa
 /* Títulos y textos que en oscuro van casi blancos */
 html[data-tema="claro"] :is(.encabezado h1, .heroe-valor, .heroe-caja-valor, .boton-cuenta-iniciales, .boton-cuenta-texto strong, .lateral-enlace:hover, .lateral-enlace[aria-current="page"], .menu-cuenta .dropdown-item:is(:hover, :focus-visible),
     .ahorro-titulo, .ritmo strong, .mes-valor, .seccion-titulo, .metrica-valor, .panel-titulo, .grafica-valor, .indicador-valor, .proyecto h2, .resumen-resultado-fila strong,
-    .moneda-opcion-nombre, .panel-tasas-accion, .panel-tasas-volver, .tabla-tasas tbody th, .transicion-sonda-titulo, .transicion-admin-titulo,
+    .moneda-opcion-nombre, .panel-tasas-accion, .panel-tasas-volver, .tabla-tasas tbody th,
     .admin-cifra, .admin-titulo h2, .panel-cabecera h2, .nav-panel .nav-link:hover, .nav-panel .nav-link.active, .vista-admin .admin-nombre, .admin-editor h3, .pasos strong,
     .recuadro-titulo, .metrica-bloque-titulo, .elementos-titulo-variables, .revision-datos dd, .vista-admin .comparacion-mensual-tabla tbody th, .vista-admin .comparacion-mensual-tabla tbody td,
     .actividad-encabezado h1, .vista-admin td.actividad-accion, .elementos-pestana:hover, .elementos-pestana.active, .elemento-nombre, #chipsOperadores .btn:hover,
